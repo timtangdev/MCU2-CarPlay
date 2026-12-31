@@ -1,4 +1,5 @@
 #include "audio/audio_engine.h"
+#include "audio/mic_conditioner.h"
 #include "common/log.h"
 
 #include <algorithm>
@@ -20,6 +21,8 @@ constexpr const char* kTag = "audio";
 constexpr size_t kPeriodFrames = 960;           // 20ms @ 48kHz
 constexpr uint64_t kPeriodNs = 20'000'000ULL;   // 20ms pacing step
 constexpr uint64_t kNudgeNs = 200'000ULL;       // ±0.2ms (±1%) gentle ALSA delay lock nudge
+// `browser_voice` delivers speech at about -45 dBFS RMS (peaks -21 dBFS), too quiet for recognition.
+constexpr double kBrowserVoiceGainDb = 18.0;
 
 void sleep_until_monotonic_ns(uint64_t target_ns) {
     struct timespec ts;
@@ -468,6 +471,11 @@ void AudioEngine::mic_loop(MicUplinkConfig cfg) {
     const size_t cap_frames = static_cast<size_t>(48000 * cfg.frame_ms / 1000);
     std::vector<int16_t> cap_buf(cap_frames);
     uint8_t opus_out[1024];
+    // Opus is encoded at 48 kHz; LPCM goes out at the rate the phone asked for (e.g. 16 / 24 kHz).
+    const int decim = enc ? 1 : std::max(1, 48000 / std::max(8000, cfg.sample_rate));
+    const double gain_db = mic_pcm == "browser_voice" ? kBrowserVoiceGainDb : 0.0;
+    MicConditioner conditioner(decim, gain_db);
+    LOGI(kTag, "mic %s: gain +%.0f dB, 48000 Hz / %d (levels below are before the gain)", mic_pcm.c_str(), gain_db, decim);
 
     while (!mic_stop_.load() && !stop_.load()) {
         snd_pcm_sframes_t got = snd_pcm_readi(cap, cap_buf.data(), cap_frames);
@@ -509,22 +517,18 @@ void AudioEngine::mic_loop(MicUplinkConfig cfg) {
         }
         if (got != static_cast<snd_pcm_sframes_t>(cap_frames)) continue;
 
+        const std::vector<int16_t>& pcm = conditioner.process(cap_buf.data(), cap_frames);
         if (cfg.codec == AudioCodecKind::Opus && enc) {
-            int nbytes = opus_encode(enc, cap_buf.data(), static_cast<int>(cap_frames),
+            int nbytes = opus_encode(enc, pcm.data(), static_cast<int>(cap_frames),
                                      opus_out, sizeof(opus_out));
             if (nbytes > 0 && on_mic_packet_) {
                 uint32_t rtp_samples = static_cast<uint32_t>(cfg.clock_rate * cfg.frame_ms / 1000);
                 on_mic_packet_(cfg.peer, packetizer.seal(opus_out, static_cast<size_t>(nbytes), rtp_samples));
             }
         } else {
-            // Downsample 48kHz -> cfg.sample_rate if needed (e.g. 16kHz / 24kHz)
-            int decim = std::max(1, 48000 / std::max(8000, cfg.sample_rate));
-            size_t out_n = cap_frames / static_cast<size_t>(decim);
-            std::vector<int16_t> down(out_n);
-            for (size_t i = 0; i < out_n; ++i) down[i] = cap_buf[i * decim];
-            Bytes be = MicPacketizer::swap_pcm_le_to_be(down.data(), down.size());
+            Bytes be = MicPacketizer::swap_pcm_le_to_be(pcm.data(), pcm.size());
             if (on_mic_packet_) {
-                on_mic_packet_(cfg.peer, packetizer.seal(be.data(), be.size(), static_cast<uint32_t>(out_n)));
+                on_mic_packet_(cfg.peer, packetizer.seal(be.data(), be.size(), static_cast<uint32_t>(pcm.size())));
             }
         }
     }

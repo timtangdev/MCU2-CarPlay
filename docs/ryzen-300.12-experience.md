@@ -59,6 +59,9 @@
   ```
 - 结论：能打开设备、能读包、能发送，但峰值极低（≈ -44 dBFS，几乎只有底噪），Gemini/Siri 无反应；端到端语音识别未通过。车机方向盘/屏幕语音键仍归 Tesla 语音 UI，本程序未接管。之后若调试可查 `browser_voice` 路由/增益/格式（`arecord -D browser_voice ...`）。
 
+- **更正（重看全部日志）**：上面的峰值 201 只是一段约 2 秒的会话。其他会话说话时峰值 -21～-26 dBFS（最高 3084/32768）、RMS 约 -41～-49 dBFS，说明路由正常、只是电平偏小；另外旧代码 48k→24k 直接抽样、没有低通滤波。
+- 处理：`browser_voice` 加 +18 dB 增益（软限幅），LPCM 降采样前先低通（`src/audio/mic_conditioner.h`、`tests/test_mic.cpp`）。**尚未上车验证**，日志电平为增益前数值。
+
 ### 2.4 挂挡与全屏（关键结论）
 
 - 卡片模式：门关+系安全带时 P→D→R→P 正常，`VAPI_driveRailOn` 始终 true；R 挡 QtCar 自动收卡片、回 P 自动展开

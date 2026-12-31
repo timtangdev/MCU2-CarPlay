@@ -246,6 +246,12 @@ add_executable(test_media
 target_link_libraries(test_media PRIVATE carplay_core)
 target_compile_options(test_media PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 
+add_executable(test_mic
+    tests/test_mic.cpp
+)
+target_include_directories(test_mic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(test_mic PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+
 add_executable(test_wireless
     tests/test_wireless.cpp
 )
@@ -266,6 +272,6 @@ target_compile_definitions(test_links PRIVATE FAKE_BSA="$<TARGET_FILE:fake_bsa>"
 add_dependencies(test_links fake_bsa)
 
 enable_testing()
-foreach(t protocol ui media wireless links qt_mirror)
+foreach(t protocol ui media mic wireless links qt_mirror)
     add_test(NAME ${t} COMMAND test_${t})
 endforeach()

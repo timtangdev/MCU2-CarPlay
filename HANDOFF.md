@@ -13,7 +13,7 @@
   - 已处理：代码强制 `fullscreen=false`；设置 UI 移除“全屏/卡片”和“有线投屏”；卡片右下角快捷按钮禁用。
 - **挂 D 自动回 P 的另一个原因（与 CarPlay 无关）**：驾驶位车门打开或安全带未系 → Tesla 自动驻车（`DI_a166_driverLeft` / `EPBL_a195_parkForDriverIsLeaving`）。关门+系安全带后 P/D/R 正常。
 - **已验证**：有线 CarPlay 画面（VA-API + EGL 零拷贝）、触摸（自动探测 `/dev/input/event2`）、音频输出（`browser` PCM + audiod `chromium`）、QtCar 重启后音频路由 reassert。
-- **语音输入**：代码有麦克风上行（`browser_voice` + `chromium-voice`，iPhone 请求 `speechrecognition` 时会启动并发送数据包），但实测采集峰值仅 ~200/32768（≈ -44 dBFS），端到端语音识别未通过；且车机自带语音按键仍归 Tesla 语音 UI，本程序不接管。**目前按“仅输出可用”看**。
+- **语音输入**：路由正常（`voice-card:capture_1 -> browser-voice`）。日志里说话时峰值 -21～-26 dBFS、RMS 约 -41～-49 dBFS，偏小；此前记录的“峰值 201”来自一段仅 2 秒的会话，不能代表整体。已加 `browser_voice` +18 dB 增益（软限幅）和抗混叠降采样（`src/audio/mic_conditioner.h`），**待上车验证**。车机自带语音键仍归 Tesla 语音 UI。
 - **无线 CarPlay**：仓库有实验性实现（设置 `PreferWired`、`bsa-dg-overlay.sh`、`src/wireless/`），本车 `WiredOnly` 未启用未验证。
 - 当前 fork main 提交：
   - `cae823d` 忽略 QtCar 的 `SetPlaybackState source='XimalayaWeb' state='stop'` 回显（旧版误当作用户暂停，发 media key 2 → 音乐播放几秒就被暂停）
@@ -31,7 +31,7 @@
   gh run list -R timtangdev/MCU2-CarPlay -L 3
   gh run download <RUN_ID> -R timtangdev/MCU2-CarPlay -n package -D /Users/tw/Documents/tw_codex/MCU2-CarPlay-buildN
   ```
-- 已部署最新产物：`MCU2-CarPlay-build5/MCU2-CarPlay-0.9.4-rc.1.tar.gz`（`1d7f664`）
+- 已部署最新产物：`MCU2-CarPlay-build6/MCU2-CarPlay-0.9.4-rc.1.tar.gz`（`cae823d`，车上 `carplayd` MD5 `dd73bd00…` 已核对，暂停问题实车验证通过）
 - 车机部署：`/home/thirdparty/carplay`（持久，含 `mfi/`、`state/`、`previous/`）；运行期 tmpfs `/run/thirdparty/carplay`（`/home`、`/var` 为 noexec）
 - 启停：
   ```bash
@@ -43,6 +43,8 @@
 - 证书：`/home/thirdparty/carplay/mfi/certificate.p7b`、`identity.pk8`（Mac 备份 `~/Downloads/`）
 
 ## 2. 常用诊断
+
+普通 `ssh` 若卡在 banner / 被断开（Mac 上 Clash fake-IP 会把域名解析到 198.19.x.x），改走 Tailscale 自带通道：`ssh -o ProxyCommand="tailscale nc tesla-car 22" root@tesla-car`。
 
 ```bash
 CAR=root@tesla-car.tailbcfcb9.ts.net
@@ -56,7 +58,7 @@ ssh $CAR 'tail -30 /var/log/audiod/current | cut -c1-180'
 ## 3. 已知限制 / 下一步（可选）
 
 1. **全屏永久放弃**：不要再启用 `fullscreen=on` / `appWindowDefaultOpensToMaximized=true`。
-2. **语音输入未调通**：可查 `browser_voice` 采集电平/通道/格式（`arecord -D browser_voice ...`），目前不可用。
+2. **语音输入待上车验证**：分别测 Siri 和电话，看日志 `microphone (...)` 电平（增益前）与识别效果。
 3. **冷重启恢复未最终实测**：重启会清 `/run`，需手动重跑 `start-carplay.sh`；脚本的挂载/启动路径此前已跑通，但未在真实冷重启后验证。
 4. **无线 CarPlay 未验证**（Ryzen 300.12）。
 5. 文档此前记录提及过另一套 CarPlay 方案，本仓库不记录其情况；`--umount-icon` 仍避免使用。
