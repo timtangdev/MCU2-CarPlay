@@ -116,6 +116,21 @@ Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked
 
 除了全屏，还有一个和 CarPlay 无关的原因：驾驶位车门没关好或没系安全带时，Tesla 会自动驻车。关好车门、系上安全带后，卡片模式下换挡正常。
 
+## 倒车后自动恢复 CarPlay
+
+挂 R 时，车机会关掉 CarPlay 来显示倒车画面，回到 D 后也不会再打开，以前要自己点底栏图标。
+
+这项功能移植自 [DooperJ/MCU2-CarPlay](https://github.com/DooperJ/MCU2-CarPlay)（`dc61656`、`e00b183`）。CarPlay 被关掉后，程序每半秒看一次挡位和倒车画面；倒车画面消失、挡位回到 D，就请车机重新打开 CarPlay。实测两次，回到 D 后 1.3 和 1.6 秒打开，音乐不中断，驱动电源正常。
+
+以下情况不会自动打开：
+
+- 倒车前 CarPlay 没有开着；
+- 倒完车挂了 P，包括 R → P → R → D；
+- 中途打开了别的应用；
+- 读不到挡位。原版这时也会打开，这里改掉了，因为这版固件在 P 挡让应用全屏会断开驱动电源。
+
+可以在“投屏设置 → 高级设置 → 倒车之后”里关闭。
+
 ## 还没测过的
 
 - 高德导航播报走蓝牙时能否听到
