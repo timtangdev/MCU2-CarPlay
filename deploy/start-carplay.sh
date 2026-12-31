@@ -95,10 +95,12 @@ if [ -z "$TOUCH_DEV" ]; then
 fi
 echo "[carplay] touch device: $TOUCH_DEV"
 
-# While the car's own Bluetooth has a call, the car mutes everything else, CarPlay's side of the call
-# included. So CarPlay does not offer calls; CARPLAY_CALLS=1 brings that and the microphone back.
-CALLS_ARG="--no-mic"
-[ "${CARPLAY_CALLS:-0}" != 1 ] || CALLS_ARG=""
+# Sound goes over the car's own Bluetooth, CarPlay is the picture only. With sound over CarPlay the
+# iPhone moves calls there too, where the car mutes them. Without a microphone it leaves calls and
+# music on Bluetooth; the media card then belongs to the car's Bluetooth player, so it is not borrowed.
+# CARPLAY_AUDIO=1 brings sound over CarPlay back.
+SOUND_ARGS="--no-mic --no-media-panel"
+[ "${CARPLAY_AUDIO:-0}" != 1 ] || SOUND_ARGS=""
 
 # Keep what the previous runs logged (in memory only, like all of $RUN); carplayd limits the size.
 if [ -s "$LOGFILE" ]; then
@@ -118,7 +120,7 @@ setsid sh -c '
     --geom-file "/opt/games/run/i2v/chromium.touch-WebApp.tesla.carplay-cid.geometry" \
     --touch-dev "$TOUCH_DEV" \
     --font "/usr/share/fonts/noto/NotoSansCJKsc-Regular.otf" \
-    $CALLS_ARG $EXTRA_ARGS </dev/null >>"$LOGFILE" 2>&1 &
+    $SOUND_ARGS $EXTRA_ARGS </dev/null >>"$LOGFILE" 2>&1 &
 
 NEW_PID=$!
 echo "$NEW_PID" > "$PIDFILE"

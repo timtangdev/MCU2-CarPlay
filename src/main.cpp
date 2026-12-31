@@ -15,7 +15,6 @@
 #include "input/touch_router.h"
 #include "net/lwip_stack.h"
 #include "oem_icon.h" // generated from assets/icon_settings.png
-#include "app/call_recovery.h"
 #include "tesla/factory_bluetooth.h"
 #include "tesla/media_panel.h"
 #include "tesla/vehicle_state.h"
@@ -107,7 +106,7 @@ void print_usage(const char* argv0) {
         "  --font PATH         UI font with Chinese glyphs (default: search the system fonts)\n"
         "  --hevc              Start with H.265 regardless of the saved setting\n"
         "  --no-hevc           Start with H.264 regardless of the saved setting\n"
-        "  --no-mic            No microphone and no phone calls over CarPlay: calls stay on the car's Bluetooth\n"
+        "  --no-mic            No microphone and no calls over CarPlay; the iPhone then plays music over Bluetooth too\n"
         "  --no-media-panel    Disable ChromiumAdapter media panel sync\n"
         "  --wireless          Start with wireless as the fallback for the cable, regardless of the saved setting\n"
         "  --no-wireless       Start with the cable only, regardless of the saved setting\n"
@@ -268,7 +267,6 @@ int main(int argc, char** argv) {
     // reports its session on another.
     std::atomic<int> wired_fps{60}, wireless_fps{60};
     std::atomic<bool> in_call{false}; // over CarPlay
-    CallRecovery call_recovery;
 
     UsbHost usb;
     QtMirrorClient qt_mirror;
@@ -443,7 +441,6 @@ int main(int argc, char** argv) {
             refresh_phones();
         }
         if (!active) {
-            call_recovery.on_session_end();
             video_live.store(false);
             if (renderer) renderer->clear_video();
             decoder.reset();
@@ -461,7 +458,6 @@ int main(int argc, char** argv) {
     };
     ap_cbs.on_audio_started = [&](int stype, const AudioFormat& fmt) {
         audio.on_audio_started(stype, fmt);
-        call_recovery.on_stream_started(stype, (stype == 100 || stype == 102) && fmt.audio_type == "media");
         if (stype == 100) in_call.store(fmt.audio_type == "telephony");
         if (ui && stype == 100) ui->set_in_call(in_call.load());
         if (media_panel && (stype == 100 || stype == 102) && fmt.audio_type == "media") {
@@ -473,7 +469,6 @@ int main(int argc, char** argv) {
     };
     ap_cbs.on_audio_stopped = [&](int stype) {
         audio.on_audio_stopped(stype);
-        call_recovery.on_stream_stopped(stype);
         if (stype == 100) in_call.store(false);
         if (ui && stype == 100) ui->set_in_call(false);
     };
@@ -608,7 +603,6 @@ int main(int argc, char** argv) {
             if (ui) ui->set_phase(p);
         },
         [&](const NowPlayingInfo& np) {
-            call_recovery.on_playing(np.playback_status == 1);
             if (media_panel && session_link.load() != LinkKind::Wireless) media_panel->update_now_playing(np);
         },
         [&](const Bytes& jpg) {
@@ -903,7 +897,6 @@ int main(int argc, char** argv) {
             if (call != factory_call) {
                 factory_call = call;
                 silent_call_logged = false;
-                call_recovery.on_car_call(call);
                 LOGI(kTag, "call over the car's own Bluetooth %s", call ? "started" : "ended");
             }
         }
@@ -911,12 +904,6 @@ int main(int argc, char** argv) {
         if (factory_call && in_call.load() && !silent_call_logged) {
             silent_call_logged = true;
             LOGW(kTag, "the call's sound is on CarPlay while the car's own Bluetooth has the call: it will not be heard");
-        }
-        if (call_recovery.due(now) && session_link.load() == LinkKind::Wired && !in_call.load() &&
-            !mirror_active.load(std::memory_order_acquire) && usb.is_connected()) {
-            LOGI(kTag, "music plays but did not come back to CarPlay after the call: reconnecting");
-            arbiter.cable_restarting(now_ms());
-            usb.request_restart();
         }
     }
 
