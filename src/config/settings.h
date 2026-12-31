@@ -17,7 +17,7 @@ struct Settings {
     int size_level = kDefaultDisplaySize; // 1 (largest) .. 5 (smallest)
     int fps = 60;          // 60 or 30
     bool hevc = false;     // H.264 default: rock-solid Intel APL VA-API DPB + lower memory
-    bool fullscreen = true; // maximized Tesla window; false = right-side card
+    bool fullscreen = false; // right-side card by default; true = maximized Tesla window (only applied while parked/off)
     bool bg_render = false;  // keep refreshing offscreen composite window at ~4 FPS while collapsed
     bool media_panel = true; // claim left media card & steering controls (false = coexist freely with car media)
     bool english = false;    // UI language: false = 简体中文, true = English

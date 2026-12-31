@@ -146,7 +146,21 @@ void VehicleStateMonitor::loop() {
             }
         }
 
-        // 2. Day / Night mode
+        // 2. Drive rail (vehicle awake / powered): never ask QtCar to maximize while this is on
+        // (2026.26.300 treats "App wants to Maximize while vehicle is parked" as drive-rail power off).
+        int rail = -1;
+        if (query_lv("VAPI_driveRailOn", raw)) {
+            rail = parse_bool_value(raw);
+        }
+        if (rail >= 0) {
+            const int prev = drive_rail_on_.exchange(rail, std::memory_order_acq_rel);
+            if (prev != rail) {
+                LOGI(kTag, "drive rail -> %s", rail == 1 ? "ON" : "OFF");
+                if (cbs_.on_drive_rail_changed) cbs_.on_drive_rail_changed(rail == 1);
+            }
+        }
+
+        // 3. Day / Night mode
         int n = -1;
         if (query_lv("VAPI_isNighttime", raw)) {
             n = parse_bool_value(raw);

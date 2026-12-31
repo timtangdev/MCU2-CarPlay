@@ -17,6 +17,7 @@ public:
     struct Callbacks {
         std::function<void(bool parked)> on_park_changed;
         std::function<void(bool night)> on_night_changed;
+        std::function<void(bool drive_rail_on)> on_drive_rail_changed;
     };
 
     VehicleStateMonitor() = default;
@@ -31,6 +32,8 @@ public:
     bool is_parked_or_unknown() const { return parked_.load(std::memory_order_acquire) != 0; }
     // Returns -1 if unknown, 0 = day, 1 = night.
     int night_state() const { return night_.load(std::memory_order_acquire); }
+    // Returns -1 if unknown, 0 = off, 1 = drive rail powered (vehicle awake / ready to drive).
+    int drive_rail_state() const { return drive_rail_on_.load(std::memory_order_acquire); }
 
     // Exposed for unit testing: parse lv raw output strings.
     static int parse_park_value(const std::string& raw);
@@ -44,6 +47,7 @@ private:
     std::atomic<bool> stop_{false};
     std::atomic<int> parked_{-1};
     std::atomic<int> night_{-1};
+    std::atomic<int> drive_rail_on_{-1};
     std::mutex cv_mu_;
     std::condition_variable cv_;
     std::thread worker_;

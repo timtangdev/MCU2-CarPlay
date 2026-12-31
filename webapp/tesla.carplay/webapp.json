@@ -18,7 +18,7 @@
         "audioChannelName": "carplay",
         "canMaximizeAppWindow": true,
         "showAppWindowTopBar": false,
-        "appWindowDefaultOpensToMaximized": true,
+        "appWindowDefaultOpensToMaximized": false,
         "verticalOffsetForTopAppWindowBar": 0,
         "zoom": {
             "default": 0.0
