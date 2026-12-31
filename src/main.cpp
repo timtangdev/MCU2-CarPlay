@@ -183,6 +183,10 @@ int main(int argc, char** argv) {
     const std::string settings_path = state_dir + "/settings.properties";
     std::mutex settings_mu;
     Settings settings = load_settings(settings_path);
+    // Card layout only. Fullscreen is not usable on 2026.26.300: QtCar powers the drive rail
+    // off ("App wants to Maximize while vehicle is parked") both for an app-initiated
+    // maximizeAppWindow request and for a manifest that opens the window maximized.
+    settings.fullscreen = false;
     if (hevc_override >= 0) settings.hevc = hevc_override == 1;
     if (wireless_override >= 0) {
         settings.connection = wireless_override == 1 ? ConnectionMode::PreferWired : ConnectionMode::WiredOnly;
@@ -573,6 +577,7 @@ int main(int argc, char** argv) {
                     // from the manifest default when the app is opened from the launcher.
                     if (want_card && currently_maximized) apply_window_layout(false);
                 }
+                if (visible) audio.reassert_route();
                 if (visible && session_link.load() != LinkKind::None) hub.send_force_keyframe();
                 if (visible && !mirror_active.load(std::memory_order_acquire)) wireless->call_now();
                 if (!visible) ui->close_panel();

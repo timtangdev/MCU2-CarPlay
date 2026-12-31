@@ -663,15 +663,10 @@ AppUi::Frame AppUi::prepare(int win_w, int win_h, bool has_video, uint64_t now) 
             }
         }
         panel_open = panel_open_;
-        if (has_video && !panel_open) {
-            if (mirror_state_ != MirrorState::Off) {
-                quick_mode = 3; // exit wired screen mirroring
-            } else if (win_w >= 1800 && win_h >= 1160) {
-                quick_mode = 1; // fullscreen CarPlay -> card
-            } else {
-                quick_mode = 2; // card CarPlay -> P-gear wired screen mirroring
-            }
-        }
+        // The bottom-right quick shortcut is intentionally disabled: in card mode a stray tap
+        // at that corner entered P-gear USB screen mirroring, and fullscreen is unusable on
+        // 2026.26.300 (QtCar powers off the drive rail when the CarPlay window maximizes).
+        (void)has_video;
         const bool has_quick = quick_mode != 0;
         if (quick_mode != quick_mode_) {
             quick_mode_ = quick_mode;
@@ -1291,16 +1286,6 @@ std::vector<AppUi::HitBox> AppUi::draw_page(const PageView& v, std::vector<Dot>&
     draw_sliders_icon(c, btn.x + pad + icon / 2, btn.cy(), icon, kText, fill);
     c.text(font_, settings_label, btn.x + pad + icon + gap, btn.cy() + fs * 0.36f, fs, kText);
     buttons.insert(buttons.begin(), {btn, Hit::OpenSettings, 0, false});
-
-    // Waiting-page top-right wired mirror entry right beside the Settings pill.
-    const bool in_mirror = v.page == Page::MirrorWaiting || v.page == Page::MirrorConnecting;
-    const char* mlabel = in_mirror ? tr(en, "退出投屏", "Exit mirror") : tr(en, "有线投屏", "Wired mirror");
-    const float mbw = pad * 2 + font_.measure(mlabel, fs);
-    const RectF mbtn{btn.x - mbw - 16 * s, 32 * s, mbw, bh};
-    c.round_rect(mbtn, bh / 2, in_mirror ? rgb(0x3D2630) : fill);
-    c.round_rect_stroke(mbtn, bh / 2, 1.5f, (in_mirror ? kRed : kAccent).alpha(0.45f));
-    c.text(font_, mlabel, mbtn.cx(), mbtn.cy() + fs * 0.36f, fs, kText, false, Canvas::Align::Center);
-    buttons.insert(buttons.begin() + 1, {mbtn, Hit::ToggleMirror, in_mirror ? 0 : 1, false});
     return buttons;
 }
 
@@ -1486,39 +1471,8 @@ AppUi::PanelLayout AppUi::draw_panel(const PanelView& v) {
         y += (112 + 24) * u;
     }
 
-    section(tr(en, "显示模式", "Layout"));
-    {
-        const char* names[] = {tr(en, "全屏", "Full screen"), tr(en, "卡片", "Card")};
-        const char* notes[] = {tr(en, "最大化显示", "Maximized"), tr(en, "右侧卡片", "Right-side card")};
-        pair(pad, inner, false, Hit::Layout, {1, 0}, v.draft.fullscreen, names, notes);
-    }
-    y += 24 * u;
-
-    section(tr(en, "有线屏幕镜像", "Wired mirroring"));
-    {
-        const RectF r{pad, y, inner, 88 * u};
-        const float mbw = 104 * u;
-        const RectF mb{r.right() - mbw - 16 * u, r.y + (r.h - 54 * u) / 2, mbw, 54 * u};
-        c.round_rect(r, 18 * u, kTile);
-        if (v.mirror_on) c.round_rect_stroke(r, 18 * u, 2.5f * u, kAccent);
-        const int m_idx = v.mirror_on ? 0 : 1;
-        const bool down = pressed(Hit::ToggleMirror, m_idx);
-        if (v.mirror_on) {
-            c.round_rect(mb, mb.h / 2, down ? rgb(0x52313A) : rgb(0x42262E));
-        } else {
-            c.round_rect(mb, mb.h / 2, down ? kAccentTo : kAccentFrom, kAccentTo);
-        }
-        c.text(font_, v.mirror_on ? tr(en, "退出", "Stop") : tr(en, "开启", "Start"), mb.cx(), mb.cy() + 8 * u, 22 * u, kText, true,
-               Canvas::Align::Center);
-        c.text(font_, v.mirror_on ? tr(en, "正在镜像手机屏幕", "Mirroring iPhone screen")
-                                  : tr(en, "P 挡全屏镜像 iPhone", "P-gear fullscreen mirror"),
-               r.x + 22 * u, r.y + 39 * u, 24 * u, kText);
-        c.text(font_, v.mirror_on ? tr(en, "挂离 P 挡或点右侧按钮自动回 CarPlay", "Leaves P or tap Stop to exit")
-                                  : tr(en, "60 帧有线画质 · 无需拔插数据线", "60 fps wired · No cable replug"),
-               r.x + 22 * u, r.y + 68 * u, 18 * u, kTextDim);
-        hits.push_back({{mb.x - 12 * u, r.y, mb.w + 28 * u, r.h}, Hit::ToggleMirror, m_idx, true});
-        y += (88 + 24) * u;
-    }
+    // Layout and wired-mirroring controls are intentionally not exposed on this firmware:
+    // fullscreen triggers QtCar drive-rail power off, and mirroring is not needed here.
 
     const auto fold_card = [&](const char* title, bool open, float open_h, const std::string& summary,
                                const Color& summary_color, Hit id) {

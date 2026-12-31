@@ -68,6 +68,14 @@ void AudioEngine::stop() {
     mixer_.clear_all();
 }
 
+void AudioEngine::reassert_route() {
+    if (mode_ != AudioMode::Media1) return;
+    if (!mixer_.has_active_streams()) return;
+    if (!route_enabled_.load(std::memory_order_acquire)) return; // next audio start will enable it
+    route_enabled_.store(false, std::memory_order_release);
+    set_tesla_audio_route(true);
+}
+
 void AudioEngine::on_audio_started(int stream_type, const AudioFormat& fmt) {
     mixer_.stream_started(stream_type, fmt);
 }
