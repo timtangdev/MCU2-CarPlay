@@ -223,6 +223,15 @@ void test_card_and_car() {
     CHECK(x.car("SetPlaybackState", "\"source\":\"XimalayaWeb\",\"state\":\"pause\"") == HidMediaKey::Pause);
     CHECK(x.car("SetPlaybackState", "\"source\":\"XimalayaWeb\",\"state\":\"play\"") == HidMediaKey::Play);
 
+    // Pause and play in quick succession: the phone reports no change, the car still needs an answer.
+    x.at(2000);
+    x.car("SetPlaybackState", "\"source\":\"XimalayaWeb\",\"state\":\"stop\"");
+    x.t += 1000;
+    CHECK(x.car("SetPlaybackState", "\"source\":\"XimalayaWeb\",\"state\":\"play\"") == HidMediaKey::Play);
+    CHECK(x.at(699).empty() && x.card.next_deadline() == x.t + 1);
+    m = x.at(1);
+    CHECK(m.size() == 1 && value(m, "PlaybackStateResp", "state") == "playing");
+
     // The pause button sends "stop", and so does QtCar by itself on cellular without premium.
     {
         const char* stop = "\"source\":\"XimalayaWeb\",\"state\":\"stop\"";
@@ -232,20 +241,14 @@ void test_card_and_car() {
         CHECK(!c.at(0).empty());
         c.t += 30;
         CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause); // on Wi-Fi it is always the user
-        c.at(5000);
-        c.card.set_cell_only(true, c.t);
-        CHECK(!c.car("SetPlaybackState", stop)); // the moment the car switches to cellular
-        c.t += 5000;
-        CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause);
-        for (const char* line : {"A lyric line", "Another line", "One more line"}) {
-            c.play(song(line, "B", "C"));
-            CHECK(count(c.at(4000), "NowPlayingItemDidChange") == 1);
-            c.t += 37; // as recorded
-            c.card.set_cell_only(true, c.t); // still on cellular: not a new switch
+        c.card.set_cell_only(true);
+        for (int ms : {0, 37, 1100, 5000}) { // after an item, or for a refused steering-wheel next
+            c.t += static_cast<uint64_t>(ms);
             CHECK(!c.car("SetPlaybackState", stop));
-            c.t += 1000;
-            CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause);
         }
+        CHECK(c.car("ToggleNext") == HidMediaKey::NextTrack);
+        c.card.set_cell_only(false);
+        CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause);
     }
 
     // The adapter restarts: everything again, without taking the source again.

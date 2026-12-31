@@ -19,6 +19,7 @@ namespace carplay {
 namespace {
 constexpr const char* kTag = "mediapanel";
 constexpr int kIdlePollMs = 1000;
+constexpr int kCellRecheckMs = 250;
 
 bool send_all(int fd, const void* data, size_t len) {
     const uint8_t* p = static_cast<const uint8_t*>(data);
@@ -124,7 +125,7 @@ void MediaPanelBridge::set_cell_only_query(std::function<int()> query) {
 
 void MediaPanelBridge::set_cell_only(bool cell_only) {
     std::lock_guard<std::mutex> lk(mu_);
-    card_.set_cell_only(cell_only, now_ms());
+    card_.set_cell_only(cell_only);
 }
 
 void MediaPanelBridge::set_enabled(bool enable) {
@@ -323,15 +324,22 @@ bool MediaPanelBridge::ws_receive(int fd, Bytes& rx) {
         if (op == 0x9 && !ws_send(fd, 0xa, payload.data(), payload.size())) return false;
         if (op != 0x1) continue;
         const std::string text(payload.begin(), payload.end());
-        const uint64_t received = now_ms();
-        // A stop can arrive in the very moment the car switches to cellular, before the regular poll.
+        // A stop can arrive in the very moment the car switches to cellular, slightly before the
+        // DataValue says so: look twice before it may pause the phone.
         int cell_only = -1;
-        if (cell_only_query_ && text.find("SetPlaybackState") != std::string::npos) cell_only = cell_only_query_();
+        if (cell_only_query_ && text.find("SetPlaybackState") != std::string::npos &&
+            text.find("\"stop\"") != std::string::npos) {
+            cell_only = cell_only_query_();
+            if (cell_only != 1) {
+                ::usleep(kCellRecheckMs * 1000);
+                cell_only = cell_only_query_();
+            }
+        }
         std::optional<HidMediaKey> key;
         {
             std::lock_guard<std::mutex> lk(mu_);
-            if (cell_only >= 0) card_.set_cell_only(cell_only == 1, received);
-            key = card_.on_car_message(text, received);
+            if (cell_only >= 0) card_.set_cell_only(cell_only == 1);
+            key = card_.on_car_message(text, now_ms());
         }
         if (key && on_key_) {
             LOGI(kTag, "car -> CarPlay media key %d", static_cast<int>(*key));
