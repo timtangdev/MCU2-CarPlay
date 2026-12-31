@@ -16,6 +16,7 @@
 - **语音输入**：代码有麦克风上行（`browser_voice` + `chromium-voice`，iPhone 请求 `speechrecognition` 时会启动并发送数据包），但实测采集峰值仅 ~200/32768（≈ -44 dBFS），端到端语音识别未通过；且车机自带语音按键仍归 Tesla 语音 UI，本程序不接管。**目前按“仅输出可用”看**。
 - **无线 CarPlay**：仓库有实验性实现（设置 `PreferWired`、`bsa-dg-overlay.sh`、`src/wireless/`），本车 `WiredOnly` 未启用未验证。
 - 当前 fork main 提交：
+  - `cae823d` 忽略 QtCar 的 `SetPlaybackState source='XimalayaWeb' state='stop'` 回显（旧版误当作用户暂停，发 media key 2 → 音乐播放几秒就被暂停）
   - `1d7f664` card-only UI（移除全屏/投屏入口、禁快捷按钮）+ `AudioEngine::reassert_route`
   - `9da4d85` fullscreen via manifest only（试验失败，已弃用）+ chromium1 回退缓存
   - `9101d38` default card + maximizeAppWindow driveRail 门控

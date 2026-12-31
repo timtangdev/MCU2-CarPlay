@@ -44,6 +44,7 @@
 - `9da4d85` 起缓存 `chromium1` 失败（只第一次打一条 W，后续直接 `chromium`）
 - 启动脚本 export `PIPEWIRE_RUNTIME_DIR=/var/run/pipewire`（否则 ALSA pipewire 报 `Host is down`）
 - **外部 disable**：QtCar 重启时会向 audiod 发 `disable chromium`，正在播放的音频会暂时没声；`1d7f664` 起 CarPlay 窗口重新可见且音频流 active 时 `AudioEngine::reassert_route()` 重新 enable
+- **播放几秒就断（媒体卡片回显）**：300.12 的 QtCar 会周期性向 ChromiumAdapter 发 `SetPlaybackState source='XimalayaWeb' state='stop'`（我们接管的媒体源）；旧版 `media_card.cpp` 把 `stop` 当作用户暂停并返回 `HidMediaKey::Pause`（key 2），导致 CarPlay 音乐播几秒就被暂停（日志 `car -> CarPlay media key 2` → `TEARDOWN`）。`cae823d` 起只把 `play` / `pause` 当用户动作，忽略 `stop` 回显
 
 ### 2.3 麦克风 / 语音输入（链路有，实测不可用）
 
@@ -110,7 +111,8 @@ ssh $CAR 'tail -30 /var/log/audiod/current | cut -c1-180'
 - `9101d38` `fix: default card layout + gate maximizeAppWindow on driveRailOn`
 - `9da4d85` `feat: fullscreen via webapp manifest only; quieter audiod fallback`
 - `1d7f664` `fix: card-only UI (remove fullscreen/mirror entries) + reassert audio route`
-- `68266fa` `docs: conclusions first + Ryzen 2026.26.300.12 model/firmware warnings`
+- `cae823d` `fix: ignore QtCar SetPlaybackState stop echo (paused CarPlay every few seconds)`
+- `68266fa` / `d19b120` / `5253a8f` docs 更新（结论前置、个人 fork 说明、Model Y 2022 改款 Ryzen 案例）
 
 ## 5. 未验证 / 后续可选
 
