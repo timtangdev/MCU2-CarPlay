@@ -95,11 +95,16 @@ void AudioEngine::set_tesla_audio_route(bool enable) {
 
     if (mode_ == AudioMode::Media1) {
         if (enable) {
-            LOGI(kTag, "enabling AudiodService chromium1 cabin");
-            run_audiod_stream("audio-manager", "enable chromium1 cabin");
+            LOGI(kTag, "enabling AudiodService chromium1/chromium cabin");
+            if (!run_audiod_stream("audio-manager", "enable chromium1 cabin")) {
+                // Newer firmware (2026.26.300.x) exposes the stream as `chromium` (PCM `browser`).
+                run_audiod_stream("audio-manager", "enable chromium cabin");
+            }
         } else {
-            LOGI(kTag, "disabling AudiodService chromium1");
-            run_audiod_stream("audio-manager", "disable chromium1");
+            LOGI(kTag, "disabling AudiodService chromium1/chromium");
+            if (!run_audiod_stream("audio-manager", "disable chromium1")) {
+                run_audiod_stream("audio-manager", "disable chromium");
+            }
         }
     } else {
         if (enable) {
@@ -143,6 +148,8 @@ void AudioEngine::playback_loop() {
         // - When media1bridge is DOWN (CarPlay minimized), write directly to `media1_out_loop`.
         return bridge_up ? "app_out_media1" : "media1_out_loop";
     };
+    // Set after a fallback succeeds (e.g. PipeWire `browser` on 2026.26.300.x); cleared on media1bridge change.
+    std::string forced_dev;
 
     auto close_pcm = [&]() {
         if (pcm) {
@@ -238,6 +245,7 @@ void AudioEngine::playback_loop() {
             bool now_up = is_media1bridge_running();
             if (now_up != bridge_up) {
                 bridge_up = now_up;
+                forced_dev.clear();
                 LOGI(kTag, "media1bridge state changed -> %s, switching ALSA target to %s",
                      bridge_up ? "UP" : "DOWN", desired_device().c_str());
                 if (pcm) close_pcm();
@@ -275,15 +283,22 @@ void AudioEngine::playback_loop() {
         }
         idle_since_ms = 0;
 
-        std::string target = desired_device();
+        std::string target = forced_dev.empty() ? desired_device() : forced_dev;
         if (!pcm || active_dev != target) {
             // Only gate chromium1 ourselves when media1bridge is DOWN (when UP, QtCar owns `chromium`)
             if (mode_ == AudioMode::Media0 || !bridge_up) {
                 set_tesla_audio_route(true);
             }
             if (!open_pcm(target)) {
-                ::usleep(100000);
-                continue;
+                // Newer firmware (PipeWire audio) has no media1 loop PCMs; `browser` is the
+                // playback PCM wired to cabin by audiod stream `chromium`.
+                if (forced_dev.empty() && target != "browser" && open_pcm("browser")) {
+                    LOGI(kTag, "ALSA %s unavailable; using PCM browser", target.c_str());
+                    forced_dev = "browser";
+                } else {
+                    ::usleep(100000);
+                    continue;
+                }
             }
         }
 
@@ -391,17 +406,33 @@ void AudioEngine::mic_loop(MicUplinkConfig cfg) {
     };
 
     snd_pcm_t* cap = nullptr;
-    int rc = snd_pcm_open(&cap, "app_in_voice", SND_PCM_STREAM_CAPTURE, 0);
+    std::string mic_pcm = "app_in_voice";
+    bool voice_stream_enabled = false;
+    int rc = snd_pcm_open(&cap, mic_pcm.c_str(), SND_PCM_STREAM_CAPTURE, 0);
     if (rc < 0) {
-        LOGE(kTag, "snd_pcm_open(app_in_voice) failed: %s", snd_strerror(rc));
+        // Newer firmware (2026.26.300.x / PipeWire): mic capture is `browser_voice`, and
+        // audiod must link voice-card -> browser-voice via the `chromium-voice` stream.
+        LOGW(kTag, "snd_pcm_open(app_in_voice) failed: %s; trying browser_voice",
+             snd_strerror(rc));
+        mic_pcm = "browser_voice";
+        if (run_audiod_stream("audio-manager", "enable chromium-voice cabin")) {
+            voice_stream_enabled = true;
+            ::usleep(50000);
+        }
+        rc = snd_pcm_open(&cap, mic_pcm.c_str(), SND_PCM_STREAM_CAPTURE, 0);
+    }
+    if (rc < 0) {
+        LOGE(kTag, "snd_pcm_open(%s) failed: %s", mic_pcm.c_str(), snd_strerror(rc));
+        if (voice_stream_enabled) run_audiod_stream("audio-manager", "disable chromium-voice");
         open_failed();
         return;
     }
     rc = snd_pcm_set_params(cap, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED,
                             1, 48000, 1, 80000);
     if (rc < 0) {
-        LOGE(kTag, "snd_pcm_set_params(app_in_voice) failed: %s", snd_strerror(rc));
+        LOGE(kTag, "snd_pcm_set_params(%s) failed: %s", mic_pcm.c_str(), snd_strerror(rc));
         snd_pcm_close(cap);
+        if (voice_stream_enabled) run_audiod_stream("audio-manager", "disable chromium-voice");
         open_failed();
         return;
     }
@@ -483,11 +514,13 @@ void AudioEngine::mic_loop(MicUplinkConfig cfg) {
         }
     }
 
+    if (voice_stream_enabled) run_audiod_stream("audio-manager", "disable chromium-voice");
     if (enc) opus_encoder_destroy(enc);
     snd_pcm_drop(cap);
     snd_pcm_close(cap);
     std::lock_guard<std::mutex> lk(mic_stats_mu_);
-    LOGI(kTag, "closed on-demand mic app_in_voice: %llu ms, %llu frames, %llu packets, %llu read errors, peak %d of 32768",
+    LOGI(kTag, "closed on-demand mic %s: %llu ms, %llu frames, %llu packets, %llu read errors, peak %d of 32768",
+         mic_pcm.c_str(),
          static_cast<unsigned long long>(now_ms() - mic_since_), static_cast<unsigned long long>(mic_stats_.frames),
          static_cast<unsigned long long>(mic_stats_.packets), static_cast<unsigned long long>(mic_stats_.errors),
          mic_stats_.peak);

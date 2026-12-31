@@ -74,6 +74,26 @@ export MESA_SHADER_CACHE_DISABLE="true"
 if [ -f "/home/tesla/.Xauthority" ]; then
     export XAUTHORITY="/home/tesla/.Xauthority"
 fi
+# Newer firmware (2026.26.x on AMD Ryzen) routes browser audio through PipeWire at this path.
+if [ -S "/var/run/pipewire/pipewire-0" ]; then
+    export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-/var/run/pipewire}"
+fi
+
+# Pick the real touchscreen: event number differs by platform (event1 is Video Bus on Ryzen).
+TOUCH_DEV=""
+for evdir in /sys/class/input/event*; do
+    [ -r "$evdir/device/name" ] || continue
+    case "$(cat "$evdir/device/name" 2>/dev/null)" in
+        *CapacitiveTouchScreen*|*TouchScreen*|*Touchscreen*)
+            TOUCH_DEV="/dev/$(basename "$evdir")"
+            break
+            ;;
+    esac
+done
+if [ -z "$TOUCH_DEV" ]; then
+    TOUCH_DEV="/dev/input/event1"
+fi
+echo "[carplay] touch device: $TOUCH_DEV"
 
 # Keep what the previous runs logged (in memory only, like all of $RUN); carplayd limits the size.
 if [ -s "$LOGFILE" ]; then
@@ -91,7 +111,7 @@ setsid sh -c '
     --mfi-dir "$RUN/mfi" \
     --state-dir "$PERSIST/state" \
     --geom-file "/opt/games/run/i2v/chromium.touch-WebApp.tesla.carplay-cid.geometry" \
-    --touch-dev "/dev/input/event1" \
+    --touch-dev "$TOUCH_DEV" \
     --font "/usr/share/fonts/noto/NotoSansCJKsc-Regular.otf" \
     $EXTRA_ARGS </dev/null >>"$LOGFILE" 2>&1 &
 
