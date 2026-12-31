@@ -27,9 +27,9 @@
 - **声音走车机蓝牙**：手机要同时插线并连着车机蓝牙，车机音源选蓝牙。用 `CARPLAY_AUDIO=1` 启动可以改回声音走 CarPlay，但那样打电话听不到。
 - **语音输入**：走车机蓝牙，ChatGPT 语音对话正常；高德能听到，但常回答“不支持此功能”。
 - **倒车后自动恢复**：挂 R 时车机会关掉 CarPlay，回到 D 挡后自动打开；可以在“高级设置”里关闭。
-- **不能用**：全屏。
+- **不能用**：全屏；无线 CarPlay（程序依赖 Intel 车机的蓝牙服务，Ryzen 车机没有运行它）。
 - **不需要 Wi-Fi 或高级车载娱乐服务**：声音走蓝牙时，方向盘切歌和暂停不受限制。
-- **还没测**：高德播报、无线 CarPlay、车机重启后的恢复。
+- **还没测**：高德播报、车机重启后的恢复。
 
 `webapp/tesla.carplay/webapp.json` 默认只在中国区显示菜单图标；其他地区需自行调整 `regions`（未验证）。
 
@@ -408,7 +408,7 @@ ssh root@<车机地址> '/run/qt-mirror-probe --seconds 10 --debug \
 - **本固件全屏不可用**：D-Bus `maximizeAppWindow` 与 manifest 自动最大化都会触发 QtCar `Requesting Drive Rail Power Off` 断电；本 fork 固定卡片模式，且已移除全屏/有线投屏 UI 入口。
 - **语音输入只能走车机蓝牙**：声音走 CarPlay（`CARPLAY_AUDIO=1`）时，高德听不到说话，原因没有找到。App 录音时车机会弹出通话悬浮窗，属于正常现象。车机自带的语音键由 Tesla 处理，本程序不接管。
 - **声音走 CarPlay 时，没有 Wi-Fi 和高级车载娱乐服务，车机上的媒体按键会受限**：播放和切歌会被车机拒绝并弹窗，暂停键不起作用，音乐本身不会停。请在 CarPlay 画面里操作，或让车机连上 Wi-Fi。
-- 无线 CarPlay 未在本车验证（保持 `WiredOnly`）；上游标注其通话/Siri/休眠唤醒等未充分验证。
+- 无线 CarPlay 在本车不能用（保持 `WiredOnly`）：程序只支持 `bsa_server`，本车运行的是 `btd`。在 Intel 车机上，上游标注其通话/Siri/休眠唤醒等未充分验证。
 - 冷重启后 `/run` 清空，需要手动重跑 `start-carplay.sh`（恢复图标/进程/连接），该冷重启场景未最终实测。
 - 挂入 R 挡时，Tesla QtCar 可能销毁 CarPlay 的 WebApp 窗口；回到 P/D 后需要手动重新点 CarPlay 图标。
 - P 挡联锁依赖 `/usr/local/bin/lv` 读取 `VAPI_shiftState` / `VAPI_gear`；车辆未上电或读取失败时可能返回未知并按允许处理，不能代替驾驶员判断。

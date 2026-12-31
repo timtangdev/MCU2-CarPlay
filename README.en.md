@@ -27,9 +27,9 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 - **Sound goes over the car's Bluetooth**: keep the phone on the cable and connected to the car's Bluetooth, and choose Bluetooth as the car's media source. Starting with `CARPLAY_AUDIO=1` puts sound back on CarPlay, but calls are then silent.
 - **Voice input**: goes over the car's Bluetooth. ChatGPT voice conversations work; Amap hears you but often answers that the function is not supported.
 - **Comes back after reversing**: the car closes CarPlay in reverse; it opens again once back in Drive. Can be switched off under Advanced.
-- **Does not work**: fullscreen.
+- **Does not work**: fullscreen; wireless CarPlay (it relies on the Bluetooth service of Intel head units, which does not run on Ryzen).
 - **No Wi-Fi or Premium Connectivity needed**: with sound over Bluetooth, the steering wheel changes tracks and pauses without restrictions.
-- **Not tested**: Amap voice guidance, wireless CarPlay, and recovery after a head-unit reboot.
+- **Not tested**: Amap voice guidance and recovery after a head-unit reboot.
 
 `webapp/tesla.carplay/webapp.json` shows the launcher icon only in the China region by default; adjust `regions` for other regions (unverified).
 
@@ -408,7 +408,7 @@ Copy `/home/thirdparty/carplay/previous/bin` and `previous/scripts` back to `/ho
 - **Fullscreen is not usable on this firmware**: both the D-Bus `maximizeAppWindow` call and manifest auto-maximize trigger QtCar `Requesting Drive Rail Power Off`; this fork is card-only and removed the fullscreen/wired-mirror UI entries.
 - **Voice input only works over the car's Bluetooth**: with sound over CarPlay (`CARPLAY_AUDIO=1`) Amap hears nothing; the cause was not found. While an app records, the car shows its phone-call window, which is normal. The car's own voice button belongs to Tesla and is not intercepted.
 - **With sound over CarPlay, media buttons in the car are limited without Wi-Fi and Premium Connectivity**: the car refuses play and track changes with a pop-up, and the pause button does nothing. The music itself keeps playing. Use the CarPlay screen, or connect the car to Wi-Fi.
-- Wireless CarPlay is not verified on this car (stays `WiredOnly`); upstream also notes calls/Siri/sleep-wake are not fully verified.
+- Wireless CarPlay does not work on this car (stays `WiredOnly`): the program only supports `bsa_server`, this car runs `btd`. On Intel head units, upstream also notes calls/Siri/sleep-wake are not fully verified.
 - After a cold reboot `/run` is cleared and `start-carplay.sh` must be re-run manually (icon/process/connection); this cold-reboot scenario is not finally tested.
 - When shifting into reverse, Tesla QtCar may destroy the CarPlay WebApp window; after returning to P/D, tap the CarPlay icon again manually.
 - The P-gear interlock depends on `/usr/local/bin/lv` reading `VAPI_shiftState` / `VAPI_gear`; unknown gear state falls back to permissive behavior and cannot replace driver judgment.
