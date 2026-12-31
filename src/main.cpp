@@ -15,6 +15,7 @@
 #include "input/touch_router.h"
 #include "net/lwip_stack.h"
 #include "oem_icon.h" // generated from assets/icon_settings.png
+#include "app/call_recovery.h"
 #include "tesla/factory_bluetooth.h"
 #include "tesla/media_panel.h"
 #include "tesla/vehicle_state.h"
@@ -267,6 +268,7 @@ int main(int argc, char** argv) {
     // reports its session on another.
     std::atomic<int> wired_fps{60}, wireless_fps{60};
     std::atomic<bool> in_call{false}; // over CarPlay
+    CallRecovery call_recovery;
 
     UsbHost usb;
     QtMirrorClient qt_mirror;
@@ -441,6 +443,7 @@ int main(int argc, char** argv) {
             refresh_phones();
         }
         if (!active) {
+            call_recovery.on_session_end();
             video_live.store(false);
             if (renderer) renderer->clear_video();
             decoder.reset();
@@ -458,6 +461,7 @@ int main(int argc, char** argv) {
     };
     ap_cbs.on_audio_started = [&](int stype, const AudioFormat& fmt) {
         audio.on_audio_started(stype, fmt);
+        call_recovery.on_stream_started(stype, (stype == 100 || stype == 102) && fmt.audio_type == "media");
         if (stype == 100) in_call.store(fmt.audio_type == "telephony");
         if (ui && stype == 100) ui->set_in_call(in_call.load());
         if (media_panel && (stype == 100 || stype == 102) && fmt.audio_type == "media") {
@@ -469,6 +473,7 @@ int main(int argc, char** argv) {
     };
     ap_cbs.on_audio_stopped = [&](int stype) {
         audio.on_audio_stopped(stype);
+        call_recovery.on_stream_stopped(stype);
         if (stype == 100) in_call.store(false);
         if (ui && stype == 100) ui->set_in_call(false);
     };
@@ -603,6 +608,7 @@ int main(int argc, char** argv) {
             if (ui) ui->set_phase(p);
         },
         [&](const NowPlayingInfo& np) {
+            call_recovery.on_playing(np.playback_status == 1);
             if (media_panel && session_link.load() != LinkKind::Wireless) media_panel->update_now_playing(np);
         },
         [&](const Bytes& jpg) {
@@ -816,7 +822,7 @@ int main(int argc, char** argv) {
     LOGI(kTag, "carplayd running (press Ctrl-C or SIGTERM to stop cleanly)");
 
     // Watches over calls: is there a microphone signal, and does the car's own hands-free have the call?
-    bool mic_warned = false, factory_call = false;
+    bool mic_warned = false, factory_call = false, silent_call_told = false;
     uint64_t next_mic_log = 0, next_call_check = 0, last_mic_ms = 0;
     const auto db = [](double v) { return v > 0 ? 20.0 * std::log10(v / 32768.0) : -120.0; };
     while (!g_stop.load()) {
@@ -892,15 +898,28 @@ int main(int argc, char** argv) {
             }
         }
         if (now >= next_call_check) {
-            next_call_check = now + 5000;
+            next_call_check = now + 2000;
             const bool call = session_link.load() != LinkKind::None && factory_call_active();
             if (call != factory_call) {
                 factory_call = call;
-                LOGW(kTag, "the car's own Bluetooth %s a call during CarPlay", call ? "HAS TAKEN" : "no longer has");
-                if (call && ui) ui->show_alert(localized(
-                    "电话正在使用车机蓝牙，不是 CarPlay。请在手机通话界面点“音频”，选择 CarPlay",
-                    "The call is using the car's Bluetooth, not CarPlay. In the iPhone call controls, choose CarPlay as the audio output."));
+                silent_call_told = false;
+                call_recovery.on_car_call(call);
+                LOGI(kTag, "call over the car's own Bluetooth %s", call ? "started" : "ended");
             }
+        }
+        // The car's hands-free profile mutes other sound during its call, also a CarPlay call's.
+        if (factory_call && in_call.load() && !silent_call_told) {
+            silent_call_told = true;
+            LOGW(kTag, "the call's sound is on CarPlay while the car's own Bluetooth has the call: it will not be heard");
+            if (ui) ui->show_alert(localized(
+                "通话声音在 CarPlay，车里听不到。请在手机通话界面点“音频”，选择车机蓝牙",
+                "This call will not be heard over CarPlay. In the iPhone call controls, choose the car's Bluetooth as the audio output."));
+        }
+        if (call_recovery.due(now) && session_link.load() == LinkKind::Wired && !in_call.load() &&
+            !mirror_active.load(std::memory_order_acquire) && usb.is_connected()) {
+            LOGI(kTag, "music plays but did not come back to CarPlay after the call: reconnecting");
+            arbiter.cable_restarting(now_ms());
+            usb.request_restart();
         }
     }
 

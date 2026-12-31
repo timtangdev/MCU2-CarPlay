@@ -3,6 +3,7 @@
 #include "airplay/airplay_session.h"
 #include "airplay/hap_crypto.h"
 #include "airplay/rtsp.h"
+#include "app/call_recovery.h"
 #include "app/link_arbiter.h"
 #include "app/session_hub.h"
 #include "app/wireless_link.h"
@@ -45,6 +46,58 @@ namespace {
 bool eventually(const std::function<bool()>& ok, int ms = 3000) {
     for (const uint64_t end = now_ms() + ms; now_ms() < end; ::usleep(2000)) if (ok()) return true;
     return ok();
+}
+
+void test_call_recovery() {
+    constexpr uint64_t ms = CallRecovery::kSilentMs;
+    const auto call = [](CallRecovery& r) { // music, then a call over the car's Bluetooth
+        r.on_playing(true);
+        r.on_stream_started(100, true);
+        r.on_stream_stopped(100);
+        r.on_playing(false);
+        r.on_car_call(true);
+        r.on_car_call(false);
+    };
+    {
+        CallRecovery r; // as seen in the car: playing again, but no stream
+        call(r);
+        CHECK(!r.due(1000) && !r.due(9000)); // paused: nothing to bring back
+        r.on_playing(true);
+        CHECK(!r.due(10000) && !r.due(10000 + ms - 1) && r.due(10000 + ms));
+        CHECK(!r.due(20000) && !r.due(40000)); // once per call
+        r.on_session_end();
+        r.on_playing(true);
+        CHECK(!r.due(50000) && !r.due(60000)); // and not again after the reconnect
+        call(r);
+        r.on_playing(true);
+        CHECK(!r.due(70000) && r.due(70000 + ms)); // the next call counts anew
+    }
+    {
+        CallRecovery r; // the music comes back by itself
+        call(r);
+        r.on_playing(true);
+        CHECK(!r.due(1000));
+        r.on_stream_started(100, true);
+        CHECK(!r.due(9000));
+        r.on_stream_stopped(100); // a pause later on is not the call's doing
+        CHECK(!r.due(10000) && !r.due(20000));
+    }
+    {
+        CallRecovery r; // no call: another output chosen on the phone is left alone
+        r.on_playing(true);
+        CHECK(!r.due(1000) && !r.due(9000));
+        r.on_car_call(true); // nor during one
+        CHECK(!r.due(10000) && !r.due(20000));
+        r.on_car_call(false);
+        CHECK(!r.due(21000));
+        r.on_car_call(true); // redialled at once
+        CHECK(!r.due(21000 + ms) && !r.due(40000));
+        r.on_car_call(false);
+        r.on_stream_started(100, false); // a call over CarPlay goes on
+        CHECK(!r.due(41000) && !r.due(50000));
+        r.on_stream_stopped(100);
+        CHECK(!r.due(51000) && r.due(51000 + ms));
+    }
 }
 
 void test_arbiter() {
@@ -873,6 +926,7 @@ void test_wireless_link_lost_key() {
 
 int main() {
     set_log_level(LogLevel::Error); // some tests provoke errors: those lines are expected
+    test_call_recovery();
     test_arbiter();
     test_hub_ownership();
     test_posix_stack();
