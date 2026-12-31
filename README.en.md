@@ -4,6 +4,9 @@
 
 A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/MCU2-CarPlay` → `AfeiFun/MCU2-CarPlay`, GPL-3.0, see [NOTICE.md](NOTICE.md)).
 
+> [!WARNING]
+> **No further work is planned here (2026-12-31).** I have switched to [allplay-tesla](https://github.com/XiaoMiku01/allplay-tesla) ([my fork](https://github.com/timtangdev/allplay-tesla)): it is more complete, and wireless CarPlay works with it on the same car. The code and test notes stay here for reference, or for going back to the wired setup.
+
 > [!IMPORTANT]
 > **Not the upstream core maintainer's repository**: this is a personal fork used to adapt and document one new vehicle model, for personal use only. It does not represent upstream and does not guarantee compatibility with other vehicles, firmware versions, or regions. Use at your own risk; rooting/modifying the head unit may affect warranty. Debug only while parked on your own vehicle.
 

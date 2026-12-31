@@ -4,6 +4,9 @@
 
 上游 Tesla MCU2 原生 CarPlay 接收端的**个人 fork**（上游 `DooperJ/MCU2-CarPlay` → `AfeiFun/MCU2-CarPlay`，GPL-3.0，见 [NOTICE.md](NOTICE.md)）。
 
+> [!WARNING]
+> **这个仓库不再继续调试（2026-12-31）。** 我已改用 [allplay-tesla](https://github.com/XiaoMiku01/allplay-tesla)（[我的 fork](https://github.com/timtangdev/allplay-tesla)）：它更完善，在同一台车上用上了无线 CarPlay。这里的代码和实测记录保留，供参考或换回有线时使用。
+
 > [!IMPORTANT]
 > **不是上游核心开发者仓库**：本项目只是个人 fork，用于适配并记录一台新车型的实测结果，仅供个人自用；不代表上游，不保证适配其他车型/固件/地区，使用风险自负。root/刷机可能影响保修；请仅在驻车、自有车辆上调试。
 

@@ -2,6 +2,8 @@
 
 整理时间：2026-12-31。**目前只做了调研，还没有在车上试过。** 平时继续用有线，“连接方式”保持“仅有线”。
 
+> **后续（2026-12-31）：** 没有用下面的 PlaidBox 方案，而是改用 [allplay-tesla](https://github.com/timtangdev/allplay-tesla)。它让车机临时改用自带的 BlueZ（即做法 A），无线 CarPlay 已在这台车上连上。以下是当时的调研，仅供参考。
+
 ## 结论
 
 - 本程序的无线功能在这台车上用不了：它只支持 Intel 车机的蓝牙服务 `bsa_server`，这台 Ryzen 车机用的是 `btd`。
