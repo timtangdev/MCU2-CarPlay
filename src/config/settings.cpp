@@ -69,6 +69,8 @@ Settings load_settings(const std::string& path) {
         } else if (key == "bg_render") {
             if (val == "on" || val == "1" || val == "true") s.bg_render = true;
             else if (val == "off" || val == "0" || val == "false") s.bg_render = false;
+        } else if (key == "reverse_restore") {
+            s.reverse_restore = (val != "off");
         } else if (key == "media_panel") {
             if (val == "on" || val == "1" || val == "true") s.media_panel = true;
             else if (val == "off" || val == "0" || val == "false") s.media_panel = false;
@@ -88,6 +90,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     out += std::string("codec=") + (s.hevc ? "h265" : "h264") + "\n";
     out += std::string("fullscreen=") + (s.fullscreen ? "on" : "off") + "\n";
     out += std::string("bg_render=") + (s.bg_render ? "on" : "off") + "\n";
+    out += std::string("reverse_restore=") + (s.reverse_restore ? "on" : "off") + "\n";
     out += std::string("media_panel=") + (s.media_panel ? "on" : "off") + "\n";
     out += std::string("language=") + (s.english ? "en" : "zh") + "\n";
     return write_file_atomic(path, out);

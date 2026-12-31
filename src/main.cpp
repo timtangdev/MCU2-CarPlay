@@ -17,6 +17,7 @@
 #include "oem_icon.h" // generated from assets/icon_settings.png
 #include "tesla/factory_bluetooth.h"
 #include "tesla/media_panel.h"
+#include "tesla/reverse_watch.h"
 #include "tesla/vehicle_state.h"
 #include "ui/app_ui.h"
 #include "usb/qt_mirror_client.h"
@@ -194,6 +195,8 @@ int main(int argc, char** argv) {
     PhoneBook phone_book(state_dir);
     std::mutex layout_mu;
     VehicleStateMonitor vehicle_state;
+    ReverseWatch reverse; // reverse gear closes CarPlay; this opens it again
+    reverse.set_enabled(settings.reverse_restore);
 
     // Ask Tesla's window manager to show CarPlay as a maximized window or a right-side card.
     // The waiting-page settings may be changed before the app window exists, so callers retry
@@ -330,6 +333,7 @@ int main(int argc, char** argv) {
             }
             if (renderer) renderer->set_bg_render(s.bg_render);
             if (media_panel) media_panel->set_enabled(s.media_panel);
+            reverse.set_enabled(s.reverse_restore);
             arbiter.set_wireless_enabled(s.connection == ConnectionMode::PreferWired);
             if (layout_changed) {
                 if (!s.fullscreen) {
@@ -582,7 +586,9 @@ int main(int argc, char** argv) {
                 if (visible && session_link.load() != LinkKind::None) hub.send_force_keyframe();
                 if (visible && !mirror_active.load(std::memory_order_acquire)) wireless->call_now();
                 if (!visible) ui->close_panel();
+                reverse.window_visible(visible);
             });
+        reverse.start();
         touch_router = std::make_unique<TouchRouter>(
             [&]() { return ui->wants_touch(); },
             [&](const std::vector<HidTouchContact>& contacts) { hub.send_touch(contacts); },
@@ -908,6 +914,7 @@ int main(int argc, char** argv) {
     }
 
     LOGI(kTag, "Shutting down carplayd...");
+    reverse.stop();
     vehicle_state.stop();
     qt_mirror.stop();
     wireless->request_stop(); // winds up while the rest does; waited for last

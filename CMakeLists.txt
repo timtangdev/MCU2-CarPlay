@@ -112,6 +112,7 @@ add_library(carplay_core STATIC
     src/tesla/factory_bluetooth.cpp
     src/tesla/media_card.cpp
     src/tesla/media_panel.cpp
+    src/tesla/reverse_watch.cpp
     src/tesla/vehicle_state.cpp
 )
 target_include_directories(carplay_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated ${AVCODEC_INCLUDE_DIRS})

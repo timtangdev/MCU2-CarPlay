@@ -19,6 +19,7 @@ struct Settings {
     bool hevc = false;     // H.264 default: rock-solid Intel APL VA-API DPB + lower memory
     bool fullscreen = false; // false = right-side card; true = manifest opens the window maximized (reopen app to apply)
     bool bg_render = false;  // keep refreshing offscreen composite window at ~4 FPS while collapsed
+    bool reverse_restore = true; // open CarPlay again after reversing if that is what closed it
     bool media_panel = true; // claim left media card & steering controls (false = coexist freely with car media)
     bool english = false;    // UI language: false = 简体中文, true = English
 
@@ -29,7 +30,7 @@ struct Settings {
     bool operator==(const Settings& o) const {
         return connection == o.connection && size_level == o.size_level && fps == o.fps && hevc == o.hevc &&
                fullscreen == o.fullscreen && bg_render == o.bg_render && media_panel == o.media_panel &&
-               english == o.english;
+               reverse_restore == o.reverse_restore && english == o.english;
     }
     bool operator!=(const Settings& o) const { return !(*this == o); }
 };

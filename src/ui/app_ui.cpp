@@ -480,6 +480,7 @@ void AppUi::on_touch(const std::vector<HidTouchContact>& contacts) {
                 advanced_open_ = !advanced_open_;
                 if (advanced_open_) scroll_to_ = ScrollTo::Advanced;
                 break;
+            case Hit::ReverseRestore: draft_.reverse_restore = index == 1; break;
             case Hit::BgRender: draft_.bg_render = index == 1; break;
             case Hit::MediaPanel: draft_.media_panel = index == 1; break;
             case Hit::ToggleStatus:
@@ -532,7 +533,7 @@ void AppUi::on_touch(const std::vector<HidTouchContact>& contacts) {
             }
         }
         if ((pressed >= Hit::Connection && pressed <= Hit::Codec) ||
-            pressed == Hit::BgRender || pressed == Hit::MediaPanel) {
+            pressed == Hit::ReverseRestore || pressed == Hit::BgRender || pressed == Hit::MediaPanel) {
             notice_.clear();
         }
     }
@@ -1590,9 +1591,10 @@ AppUi::PanelLayout AppUi::draw_panel(const PanelView& v) {
 
     {
         const Settings def;
-        const bool custom = v.draft.bg_render != def.bg_render || v.draft.media_panel != def.media_panel;
+        const bool custom = v.draft.bg_render != def.bg_render || v.draft.media_panel != def.media_panel ||
+                            v.draft.reverse_restore != def.reverse_restore;
         const float label_h = 38 * u, gap = 18 * u;
-        const RectF r = fold_card(tr(en, "高级设置", "Advanced"), v.advanced_open, 2 * (label_h + 88 * 0.93f * u + gap) + 4 * u,
+        const RectF r = fold_card(tr(en, "高级设置", "Advanced"), v.advanced_open, 3 * (label_h + 88 * 0.93f * u + gap) + 4 * u,
                                   custom ? tr(en, "已自定义", "Customized") : tr(en, "默认", "Default"),
                                   custom ? kAccent : kTextDim, Hit::ToggleAdvanced);
         if (v.advanced_open) {
@@ -1605,6 +1607,9 @@ AppUi::PanelLayout AppUi::draw_panel(const PanelView& v) {
                 pair(x, width, true, id, values, first_on, names, notes);
                 y += gap;
             };
+            const char* rev_names[] = {tr(en, "自动恢复", "Reopen"), tr(en, "不恢复", "Stay closed")};
+            const char* rev_notes[] = {tr(en, "回到 D 挡后打开", "Once back in Drive"), tr(en, "要自己点图标", "Tap the icon yourself")};
+            option(tr(en, "倒车之后", "After reversing"), Hit::ReverseRestore, {1, 0}, v.draft.reverse_restore, rev_names, rev_notes);
             const char* bg_names[] = {tr(en, "暂停刷新", "Pause"), tr(en, "保持刷新", "Keep refreshing")};
             const char* bg_notes[] = {tr(en, "推荐", "Recommended"), tr(en, "展开即最新", "Instant when opened")};
             option(tr(en, "收起后的画面", "When minimized"), Hit::BgRender, {0, 1}, !v.draft.bg_render, bg_names, bg_notes);

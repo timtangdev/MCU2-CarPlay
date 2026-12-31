@@ -2,6 +2,7 @@
 // With an argument, also writes the rendered pages there as PPM images: test_ui <dir>
 #include "net/lwip_stack.h"
 #include "airplay/airplay_session.h"
+#include "app/reverse_restore.h"
 #include "apple/lockdown.h"
 #include "common/display_layout.h"
 #include "common/log.h"
@@ -61,6 +62,10 @@ void test_settings_store() {
     CHECK(save_settings(path, s));
     CHECK(load_settings(path) == s);
     CHECK(!s.needs_reconnect(s));
+    CHECK(s.reverse_restore); // on unless switched off
+    s.reverse_restore = false;
+    CHECK(save_settings(path, s) && load_settings(path) == s);
+    s.reverse_restore = true;
     Settings adv_only = s;
     adv_only.bg_render = false;
     adv_only.media_panel = true;
@@ -622,13 +627,76 @@ void test_drawer_over_video() {
     CHECK(x.find(Hit::MediaPanel, 0).w >= 60 && x.find(Hit::MediaPanel, 0).h >= 48);
     save_shot("drawer-advanced", f, x.w, x.h);
     x.result = ApplyResult::Applied;
+    x.tap(Hit::ReverseRestore, 0);
     x.tap(Hit::BgRender, 1);
     x.tap(Hit::MediaPanel, 0);
     x.tap(Hit::Apply);
-    CHECK(x.applied.size() == 3 && x.applied[2].bg_render && !x.applied[2].media_panel);
+    CHECK(x.applied.size() == 3 && x.applied[2].bg_render && !x.applied[2].media_panel && !x.applied[2].reverse_restore);
     CHECK(x.settle().panel); // stays open, no reconnect / Page::Applying!
     x.ui.set_in_call(false);
     std::printf("[PASS] test_drawer_over_video\n");
+}
+
+void test_reverse_restore() {
+    using R = ReverseRestore;
+    using A = R::Action;
+    CHECK(parse_gear("R") == Gear::Reverse && parse_gear("DI_GEAR_D") == Gear::Drive && parse_gear("Park") == Gear::Park);
+    CHECK(parse_gear("4") == Gear::Drive && parse_gear("<invalid>") == Gear::Unknown && parse_gear("") == Gear::Unknown);
+    const auto car = [](Gear g, bool camera, const char* app = "", bool brake = false) { return CarView{g, camera, brake, app}; };
+    { // reverse, drive, and only when the camera is gone
+        R r;
+        CHECK(!r.watching());
+        r.hidden(1000);
+        CHECK(r.watching() && r.update(car(Gear::Drive, false), 1200) == A::None); // the gear can come late
+        CHECK(r.update(car(Gear::Reverse, true), 1700) == A::None);
+        CHECK(r.update(car(Gear::Drive, true), 9000) == A::None);
+        CHECK(r.update(car(Gear::Drive, false), 9500) == A::None);
+        CHECK(r.update(car(Gear::Reverse, true), 10000) == A::None); // turning round
+        CHECK(r.update(car(Gear::Drive, false, "Cameras"), 12000) == A::None);
+        CHECK(r.update(car(Gear::Drive, false), 12500) == A::None);
+        CHECK(r.update(car(Gear::Drive, false), 13000) == A::Reopen);
+        CHECK(r.update(car(Gear::Drive, false), 14000) == A::None);
+        r.shown();
+        CHECK(!r.watching());
+    }
+    { // put away by the user
+        R r;
+        r.hidden(0);
+        r.update(car(Gear::Drive, false), 3000);
+        r.update(car(Gear::Drive, false), 4000);
+        CHECK(!r.watching());
+    }
+    // Parked, or another app opened meanwhile: stays closed. The gear may be unreadable.
+    for (const CarView& end : {car(Gear::Park, false), car(Gear::Unknown, false, "", true), car(Gear::Drive, false, "media")}) {
+        R r;
+        r.hidden(0);
+        r.update(car(Gear::Unknown, true), 500);
+        CHECK(r.update(end, 5000) == A::None && !r.watching());
+    }
+    { // QtCar may need to be asked twice, not more
+        R r;
+        r.hidden(0);
+        r.update(car(Gear::Reverse, true), 500);
+        CHECK(r.update(car(Gear::Drive, false), 5000) == A::Reopen);
+        CHECK(r.update(car(Gear::Drive, false), 10000) == A::Reopen);
+        CHECK(r.update(car(Gear::Drive, false), 15000) == A::None && !r.watching());
+    }
+    { // parked right after: not asked again
+        R r;
+        r.hidden(0);
+        r.update(car(Gear::Reverse, true), 500);
+        CHECK(r.update(car(Gear::Drive, false), 5000) == A::Reopen);
+        CHECK(r.update(car(Gear::Park, false), 10000) == A::None && !r.watching());
+    }
+    { // only in Drive: waits in N, and as long as the gear cannot be read
+        R r;
+        r.hidden(0);
+        r.update(car(Gear::Reverse, true), 500);
+        CHECK(r.update(car(Gear::Neutral, false), 5000) == A::None && r.watching());
+        CHECK(r.update(car(Gear::Unknown, false), 9000) == A::None && r.watching());
+        CHECK(r.update(car(Gear::Drive, false), 9500) == A::Reopen);
+    }
+    std::printf("[PASS] test_reverse_restore\n");
 }
 
 void test_waiting_page() {
@@ -1056,6 +1124,7 @@ int main(int argc, char** argv) {
     test_display_layout_and_info();
     test_font_prefers_simplified();
     test_touch_router();
+    test_reverse_restore();
     test_waiting_page();
     test_drawer();
     test_drawer_over_video();
