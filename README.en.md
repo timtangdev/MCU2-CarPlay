@@ -26,7 +26,8 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 - **Works**: wired CarPlay video and touch, shifting gears in card mode, music and phone calls.
 - **Sound goes over the car's Bluetooth**: keep the phone on the cable and connected to the car's Bluetooth, and choose Bluetooth as the car's media source. Starting with `CARPLAY_AUDIO=1` puts sound back on CarPlay, but calls are then silent.
 - **Does not work**: fullscreen, and voice input (for example voice search in Amap).
-- **Not tested**: pause and track changes of the Bluetooth source without Wi-Fi, Amap voice guidance, wireless CarPlay, and recovery after a head-unit reboot.
+- **No Wi-Fi or Premium Connectivity needed**: with sound over Bluetooth, the steering wheel changes tracks and pauses without restrictions.
+- **Not tested**: Amap voice guidance, wireless CarPlay, and recovery after a head-unit reboot.
 
 `webapp/tesla.carplay/webapp.json` shows the launcher icon only in the China region by default; adjust `regions` for other regions (unverified).
 
