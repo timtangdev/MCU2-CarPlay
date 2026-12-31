@@ -139,6 +139,8 @@ Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked
 
 另外，按上游的说明，无线模式下手机不能同时和车机蓝牙配对，而我们的音乐和电话正好要靠车机蓝牙。所以保持“仅有线”，不要改成“优先有线”。
 
+车机本身有条件支持无线，PlaidBox 有一套针对 Ryzen 的做法，还没试过，见[无线调研](wireless.md)。
+
 ## 还没测过的
 
 - 高德导航播报走蓝牙时能否听到
