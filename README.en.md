@@ -25,7 +25,8 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 - **No prebuilt installation package**; build from source (pushing the fork to GitHub triggers Actions).
 - **Works**: wired CarPlay video and touch, shifting gears in card mode, music and phone calls.
 - **Sound goes over the car's Bluetooth**: keep the phone on the cable and connected to the car's Bluetooth, and choose Bluetooth as the car's media source. Starting with `CARPLAY_AUDIO=1` puts sound back on CarPlay, but calls are then silent.
-- **Does not work**: fullscreen, and voice input (for example voice search in Amap).
+- **Voice input**: goes over the car's Bluetooth. ChatGPT voice conversations work; Amap hears you but often answers that the function is not supported.
+- **Does not work**: fullscreen.
 - **No Wi-Fi or Premium Connectivity needed**: with sound over Bluetooth, the steering wheel changes tracks and pauses without restrictions.
 - **Not tested**: Amap voice guidance, wireless CarPlay, and recovery after a head-unit reboot.
 
@@ -39,7 +40,7 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 - **Wireless CarPlay (experimental)**: supports "Wired only" and "Prefer wired" modes; when no cable is connected, it connects wirelessly.
 - H.264 / H.265 hardware decoding with 30 / 60 fps options; H.264 at 60 fps is recommended by default.
 - H.264 VA-API decoding with direct EGL composition to minimize CPU and memory use.
-- Touch input, music, calls; voice input does not work on this car (see Known limitations).
+- Touch input, music, calls; voice input goes over the car's Bluetooth (see Known limitations).
 - With sound over CarPlay, the factory media card on the left can show song titles and cover art, and steering-wheel controls can change tracks. Media takeover can be disabled in settings so CarPlay coexists with factory media.
 - A native CarPlay icon in the head-unit app launcher, plus a settings panel with Simplified Chinese / English switching.
 
@@ -404,7 +405,7 @@ Copy `/home/thirdparty/carplay/previous/bin` and `previous/scripts` back to `/ho
 
 - **Verified only on a Tesla Model Y 2022 refresh (AMD Ryzen V1807F, China region), firmware `2026.26.300.12`**; other vehicles/platforms (Intel MCU2, etc.), regions, and firmware may be incompatible.
 - **Fullscreen is not usable on this firmware**: both the D-Bus `maximizeAppWindow` call and manifest auto-maximize trigger QtCar `Requesting Drive Rail Power Off`; this fork is card-only and removed the fullscreen/wired-mirror UI entries.
-- **Voice input does not work**: the cabin microphone records sound, but Amap recognizes nothing; the cause was not found. The car's own voice button belongs to Tesla and is not intercepted.
+- **Voice input only works over the car's Bluetooth**: with sound over CarPlay (`CARPLAY_AUDIO=1`) Amap hears nothing; the cause was not found. While an app records, the car shows its phone-call window, which is normal. The car's own voice button belongs to Tesla and is not intercepted.
 - **With sound over CarPlay, media buttons in the car are limited without Wi-Fi and Premium Connectivity**: the car refuses play and track changes with a pop-up, and the pause button does nothing. The music itself keeps playing. Use the CarPlay screen, or connect the car to Wi-Fi.
 - Wireless CarPlay is not verified on this car (stays `WiredOnly`); upstream also notes calls/Siri/sleep-wake are not fully verified.
 - After a cold reboot `/run` is cleared and `start-carplay.sh` must be re-run manually (icon/process/connection); this cold-reboot scenario is not finally tested.
