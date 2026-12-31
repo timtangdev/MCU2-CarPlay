@@ -17,7 +17,7 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 > - Silent calls, and silent music after a call: sound now goes over the car's Bluetooth, CarPlay is the picture only
 > - Fullscreen makes the car cut drive power, so CarPlay always uses the right-side card; the fullscreen and wired-mirroring entries are removed
 >
-> Full test notes: [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md).
+> How sound is routed and why (Chinese): [docs/audio.md](docs/audio.md). Full test notes: [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md).
 
 ## Current status
 

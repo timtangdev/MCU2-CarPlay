@@ -17,7 +17,7 @@
 > - 打电话没声音、挂断后音乐没声音：声音改走车机蓝牙，CarPlay 只管画面
 > - 全屏会让车辆断开驱动电源，所以固定使用右侧卡片，并移除了全屏和有线投屏入口
 >
-> 完整实测记录见 [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md)。
+> 声音怎么走、为什么这样做，见[音频总结](docs/audio.md)；完整实测记录见 [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md)。
 
 ## 当前状态
 
