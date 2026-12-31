@@ -4,6 +4,9 @@
 
 在 Tesla Intel MCU2 车机上原生运行的 CarPlay 接收端。iPhone 通过车内 USB 直接连接，不需要外接 CarPlay 盒子，也不经过浏览器投屏；可选实验性无线 CarPlay，并支持驻车时通过同一根 USB 线进行有线屏幕镜像。
 
+> [!NOTE]
+> **个人 fork 说明**：本仓库不是上游核心开发者仓库，只是个人 fork，用于个人车辆实测记录与自用；不代表上游官方，也不保证适配其他车型/固件/地区，使用风险自负。
+
 > **来源说明**
 >
 > 本项目最初 fork 自 [DooperJ/MCU2-CarPlay](https://github.com/DooperJ/MCU2-CarPlay)，现由 [AfeiFun](https://github.com/AfeiFun) 独立维护。原项目与本仓库均以 GPL-3.0 发布，来源与第三方致谢见 [NOTICE.md](NOTICE.md)。
@@ -19,16 +22,13 @@
 > 这是个人实验项目，与 Apple、Tesla 均无从属或认证关系。程序以 root 身份运行在车机上，可能影响中控、蓝牙、Wi-Fi 与音频，也可能影响保修。请只在驻车时安装和调试，风险自负。
 
 > [!CAUTION]
-> **实测环境与车型/固件限制（先看这里）**
-> - 本 fork 的额外实测环境：**Tesla Model Y（中国区），AMD Ryzen Embedded V1807F，车机固件 2026.26.300.12**。这不是上游官方验证的 Intel MCU2 环境；**其他车型、芯片平台（Intel MCU2 / AMD Ryzen）、固件版本和地区未验证，请先确认自己的车机和固件再操作，风险自负。**
-> - **在该 2026.26.300.12 固件上请勿使用全屏**：无论是应用主动调用 `maximizeAppWindow`，还是 webapp.json 的 `appWindowDefaultOpensToMaximized: true`，QtCar 都会输出 `Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked` 并断电 drive rail（退回 P/下电，实测多次）。
-> - 因此本 fork 在 Ryzen 300.12 分支上**固定使用右侧卡片模式**：代码强制 `fullscreen=false`，设置面板已移除“全屏/卡片”和“有线投屏”入口，卡片右下角快捷按钮已禁用。
-> - 挂 D 回 P 的另一个常见原因：**驾驶位车门未关 / 安全带未系**会触发 Tesla 自动驻车（`DI_a166_driverLeft` / `EPBL_a195_parkForDriverIsLeaving`），与 CarPlay 无关。
-> - 详细实测日志与命令见 [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md)。
+> **实测环境与限制**：Tesla Model Y（中国区）/ AMD Ryzen V1807F / 固件 2026.26.300.12（非上游 Intel MCU2 环境）。**其他车型/固件/地区未验证，请先确认自己的车机。**
+> 该固件上**全屏不可用**：D-Bus `maximizeAppWindow` 与 manifest 自动最大化都会触发 QtCar `Requesting Drive Rail Power Off` 断电；本 fork 固定卡片模式（UI 已移除全屏/有线投屏入口）。
+> 挂 D 回 P 另一个原因：车门未关/安全带未系触发 Tesla 自动驻车，与 CarPlay 无关。详见 [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md)。
 
 ## 当前状态
 
-- 源码版本号：`0.9.4-rc.1`，并包含本仓库独立维护的全屏、有线镜像与昼夜同步改动。
+- 源码版本号：`0.9.4-rc.1`；本 fork 针对 Ryzen 2026.26.300.12 的修复见 `docs/ryzen-300.12-experience.md`。
 - 当前仓库**不附带预编译安装包**，需要从源码构建。
 - 上游版本变化记录见 [CHANGELOG.md](CHANGELOG.md)；本仓库独立新增功能以本 README 为准。
 - 已在以下环境完成主要实车验证，其他车型、固件和地区未知：

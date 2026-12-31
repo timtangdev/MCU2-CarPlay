@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
     auto sync_webapp_layout_default = [&](bool fullscreen) {
         set_webapp_default_maximized(app_base + "/webapp/tesla.carplay/webapp.json", fullscreen);
         set_webapp_default_maximized("/run/thirdparty/carplay/web-apps/tesla.carplay/webapp.json", fullscreen);
-        // Under PlaidBox the runtime copy lives in its merged overlay instead of the bind-mount stage.
+        // Runtime copy may live in an overlay-backed web-apps directory instead of the bind-mount stage.
         set_webapp_default_maximized("/usr/tesla/UI/assets/web-apps/tesla.carplay/webapp.json", fullscreen);
     };
     auto localized = [&](const char* zh, const char* english) {

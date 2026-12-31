@@ -27,7 +27,7 @@ public:
     bool start();
     void stop();
     // Re-enable the audiod playback route if an external QtCar restart dropped it while audio
-    // is still active (e.g. PlaidBox "refresh car UI"). Safe to call from any thread.
+    // is still active. Safe to call from any thread.
     void reassert_route();
 
     // Playback feed (thread-safe, called from AirPlay lwIP thread)

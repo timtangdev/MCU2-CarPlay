@@ -4,6 +4,9 @@
 
 A native CarPlay receiver running directly on a Tesla Intel MCU2 head unit. An iPhone connects through the car's USB port without an external CarPlay adapter or browser-based screen mirroring. Experimental wireless CarPlay is optional, and wired screen mirroring can use the same USB cable while the vehicle is parked.
 
+> [!NOTE]
+> **Personal fork notice**: This is not the upstream core maintainer's repository. It is a personal fork for personal in-car testing notes and personal use only; it does not represent upstream, and compatibility with other vehicles, firmware versions, or regions is not guaranteed. Use at your own risk.
+
 > **Origin notice**
 >
 > This project was originally forked from [DooperJ/MCU2-CarPlay](https://github.com/DooperJ/MCU2-CarPlay) and is now maintained independently by [AfeiFun](https://github.com/AfeiFun). Both the upstream project and this repository are released under GPL-3.0. See [NOTICE.md](NOTICE.md) for origin and third-party acknowledgements.
@@ -19,16 +22,13 @@ A native CarPlay receiver running directly on a Tesla Intel MCU2 head unit. An i
 > This is a personal experimental project with no affiliation with or certification from Apple or Tesla. The program runs as root on the head unit and may affect the center display, Bluetooth, Wi-Fi, audio, and warranty coverage. Install and debug it only while parked, at your own risk.
 
 > [!CAUTION]
-> **Tested environment and model/firmware limits (read first)**
-> - This fork's additional real-car testing was done on: **Tesla Model Y (China region), AMD Ryzen Embedded V1807F, firmware 2026.26.300.12**. This is **not** the upstream-verified Intel MCU2 environment. Other vehicles, chip platforms (Intel MCU2 vs AMD Ryzen), firmware versions, and regions are unverified — confirm your own head unit first; proceed at your own risk.
-> - **Do not use fullscreen on firmware 2026.26.300.12**: both an app-initiated `maximizeAppWindow` call and webapp.json `appWindowDefaultOpensToMaximized: true` make QtCar log `Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked` and power off the drive rail (dropping out of P/drive state; reproduced multiple times).
-> - Therefore this fork on Ryzen 300.12 is **card-only**: the code forces `fullscreen=false`, the settings panel removes the Layout (fullscreen/card) and Wired mirroring entries, and the card bottom-right quick shortcut is disabled.
-> - Another cause of “shifts back to P”: **driver door open or seatbelt unbuckled** triggers Tesla auto-park (`DI_a166_driverLeft` / `EPBL_a195_parkForDriverIsLeaving`), unrelated to CarPlay.
-> - Detailed test logs and commands: [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md).
+> **Tested environment and limits**: Tesla Model Y (China region) / AMD Ryzen V1807F / firmware 2026.26.300.12 (not the upstream Intel MCU2 environment). **Other vehicles/firmware/regions are unverified — confirm your own head unit first.**
+> **Fullscreen is not usable on this firmware**: both the `maximizeAppWindow` D-Bus call and manifest auto-maximize make QtCar log `Requesting Drive Rail Power Off` and power off the drive rail; this fork is card-only (fullscreen/mirror UI entries removed).
+> Another cause of “back to P while shifting D”: driver door open / seatbelt unbuckled triggers Tesla auto-park, unrelated to CarPlay. See [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md).
 
 ## Current status
 
-- Source version: `0.9.4-rc.1`, with the independently maintained full-screen, wired mirroring, and day/night synchronization changes in this repository.
+- Source version: `0.9.4-rc.1`; fixes for Ryzen 2026.26.300.12 are documented in `docs/ryzen-300.12-experience.md`.
 - This repository **does not include a prebuilt installation package**; build it from source.
 - See [CHANGELOG.md](CHANGELOG.md) for upstream release history. New features maintained by this repository are described in this README.
 - Main real-vehicle verification has been performed in the following environment. Other vehicles, firmware versions, and regions are unknown:
