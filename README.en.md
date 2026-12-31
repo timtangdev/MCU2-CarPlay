@@ -38,7 +38,7 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 ### CarPlay
 
 - **Wired CarPlay (default)**: connect an iPhone to a front USB data port; no TUN, external adapter, or wireless network is required.
-- **Wireless CarPlay (experimental)**: supports "Wired only" and "Prefer wired" modes; when no cable is connected, it connects wirelessly.
+- **Wireless CarPlay (experimental)**: supports "Wired only" and "Prefer wired" modes; when no cable is connected, it connects wirelessly. **Not usable on this car (Ryzen 300.12); see the section below.**
 - H.264 / H.265 hardware decoding with 30 / 60 fps options; H.264 at 60 fps is recommended by default.
 - H.264 VA-API decoding with direct EGL composition to minimize CPU and memory use.
 - Touch input, music, calls; voice input goes over the car's Bluetooth (see Known limitations).
@@ -288,6 +288,10 @@ After startup, `carplayd` polls read-only head-unit DataValues about every 1.5 s
 On state changes, it notifies the current CarPlay session through AirPlay `setNightMode`; the current state is also sent when a new session starts. This feature does not modify the head-unit theme or write head-unit configuration.
 
 ### Wireless CarPlay (experimental)
+
+> **Not usable on this car (Model Y Ryzen `2026.26.300.12`); the steps below are upstream's.**
+> The program only talks to Intel head units' `bsa_server` Bluetooth service, while this Ryzen car runs `btd` — `bsa_server` is installed but not running, so pairing fails at the very first step and it stays wired-only.
+> The hardware itself could support wireless (the Wi-Fi chip can open a 5 GHz hotspot and the Bluetooth type is in range); the program's Bluetooth layer would have to be rewritten. Another approach (PlaidBox, or a USB Bluetooth adapter) and a pre-test checklist are in [docs/wireless.md](docs/wireless.md) (Chinese) — not tried on the car yet.
 
 1. Park the car, choose "Prefer wired" under "Display settings → Connection", and save.
 2. On the settings page, tap "Add / Start" under "Add wireless iPhone".
