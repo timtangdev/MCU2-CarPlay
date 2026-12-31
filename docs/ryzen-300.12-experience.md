@@ -1,125 +1,106 @@
-# MCU2-CarPlay 实测记录（Tesla Model Y / AMD Ryzen / 2026.26.300.12）
+# Model Y（AMD Ryzen）实测记录
 
-整理时间：2026-12-31
+整理时间：2026-12-31。
 
-> ⚠️ 个人实测记录，非上游核心开发者仓库。涉及 root、修改车机运行时挂载，风险自负；仅在驻车（P 档）操作。
-> 上游：<https://github.com/AfeiFun/MCU2-CarPlay>（fork 自 `DooperJ/MCU2-CarPlay`）；本 fork：<https://github.com/timtangdev/MCU2-CarPlay>。
+这是一台车上的个人实测记录，不代表上游项目。操作需要 root 权限，风险自负，请只在 P 挡调试。
 
-## 0. 结论摘要（先看这里）
+## 先说结论
 
-- **实测环境（非常重要）**：Tesla **Model Y**（中国区），**AMD Ryzen Embedded V1807F**，固件 **2026.26.300.12**，glibc 2.41。上游主要验证的是 Intel MCU2（Atom A3950）+ 更旧固件；**其他车型/平台/固件/地区未验证，请先确认自己的车机，不要直接套用。**
-- **唯一推荐形态：有线 CarPlay + 右侧卡片模式**。
-- **本固件全屏不可用**：
-  - 应用主动 D-Bus `maximizeAppWindow string:CarPlay boolean:true` → QtCar `Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked` → `VAPI_driveRailOn=false`、`VAPI_shiftState=<invalid>`（门关/系安全带/驾驶员在座/P 档复现）。
-  - 仅 manifest `appWindowDefaultOpensToMaximized: true`（不发 D-Bus）同样触发（QtCar 重启后全屏打开时实测 2 次）。
-  - 已处理：代码强制 `fullscreen=false`，设置 UI 移除“全屏/卡片”和“有线投屏”，卡片右下角快捷按钮禁用。
-- **挂 D 回 P 的另一个原因（非 CarPlay）**：驾驶位车门打开或安全带未系 → Tesla 自动驻车（`DI_a166_driverLeft` / `EPBL_a195_parkForDriverIsLeaving`，“自动驻车以防止溜车…”）。关门+系安全带后 P/D/R 正常。
-- **已验证可用**：有线 CarPlay 画面（VA-API + EGL 零拷贝 1920×1200）、触摸（`/dev/input/event2` 自动探测）、音频输出（`browser` PCM + audiod `chromium`）、QtCar 重启后的音频路由重连。
-- **语音输入：目前不可用**。代码实现了麦克风上行（`browser_voice` + `chromium-voice`，iPhone 请求 `speechrecognition` 时启动并发包），但实测采集峰值仅 201/32768（≈ -44 dBFS），语音识别无反应；车机自带语音键由 Tesla 自己的 UI 接管，本程序不拦截。
-- **无线 CarPlay**：仓库支持实验性无线（`PreferWired`、`src/wireless/`、`bsa-dg-overlay.sh`）；本车保持 `WiredOnly`，未启用未验证。
+- 有线 CarPlay 可以日常使用，画面固定在屏幕右侧的卡片里。
+- 全屏不能用：车机会断开驱动电源。
+- 音乐自己暂停、暂停键没反应、播放键一直转圈，这三个问题都已修好。
+- 车机没连 Wi-Fi，又没有高级车载娱乐服务时，Tesla 会拦住媒体卡片和方向盘的播放、切歌。这是车机的限制，程序改不了。
+- 高德的语音输入没有调通，已放弃。
 
-## 1. 车辆与环境
+## 测试用的车
 
-| 项目 | 实测值 |
+| 项目 | 内容 |
 | --- | --- |
-| 车型 | Tesla Model Y（中国区） |
-| CPU | AMD Ryzen Embedded V1807F with Radeon Vega Gfx（x86_64） |
-| 内核/固件 | Linux 5.4.302-INFOZ / `2026.26.300.12`（Buildroot，glibc 2.41） |
-| 显示/GPU | X11 + EGL 1.5（radeonsi，raven，ACO） |
-| 音频 | PipeWire 1.2.2 + WirePlumber；ALSA 配置 `/var/lib/alsa/asound.conf` |
-| 访问 | Tailscale `tesla-car.tailbcfcb9.ts.net`（`ssh root@...` 免密）；车机 IP 会变，以 `tailscale status` 为准 |
-| MFi 证书 | `certificate.p7b` 607 B（MD5 `1c086dbd…`）、`identity.pk8` 67 B（MD5 `8686bc96…`） |
+| 车型 | Tesla Model Y 2022 改款，中国区 |
+| 处理器 | AMD Ryzen Embedded V1807F |
+| 固件 | `2026.26.300.12`（glibc 2.41） |
+| 声音系统 | PipeWire 1.2.2 |
+| 手机连接 | 有线 |
 
-## 2. 实测记录
+上游主要在 Intel 车机和更早的固件上测试，两边的触摸、声音设备都不一样，不能直接套用。
 
-### 2.1 触摸（已修）
+## 触摸没反应
 
-- `event1` 是 Video Bus；真正触摸屏是 `/dev/input/event2`（`NVTCapacitiveTouchScreen`，X 0..1920 / Y 0..1200）
-- `deploy/start-carplay.sh` 按 `/sys/class/input/event*/device/name` 自动探测；日志 `passive touch opened /dev/input/event2`、`first touch HID sent` 正常
+原来的程序固定读取 `/dev/input/event1`，但在这台车上那是视频设备，触摸屏是 `/dev/input/event2`。现在启动脚本会按设备名称自动查找。
 
-### 2.2 音频输出（已修）
+## 没有声音
 
-- 原版硬编码旧 PCM `media1_out_loop` / stream `chromium1` 在 300.12 不存在；实际为 `browser` PCM + audiod `chromium`（`enable chromium cabin` / `disable chromium`）
-- 修复：`src/audio/audio_engine.cpp` 失败自动回退并记住：PCM → `browser`；stream → `chromium`
-- `9da4d85` 起缓存 `chromium1` 失败（只第一次打一条 W，后续直接 `chromium`）
-- 启动脚本 export `PIPEWIRE_RUNTIME_DIR=/var/run/pipewire`（否则 ALSA pipewire 报 `Host is down`）
-- **外部 disable**：QtCar 重启时会向 audiod 发 `disable chromium`，正在播放的音频会暂时没声；`1d7f664` 起 CarPlay 窗口重新可见且音频流 active 时 `AudioEngine::reassert_route()` 重新 enable
-- **播放几秒就断（媒体卡片回显）**：300.12 的 QtCar 会周期性向 ChromiumAdapter 发 `SetPlaybackState source='XimalayaWeb' state='stop'`（我们接管的媒体源）；旧版 `media_card.cpp` 把 `stop` 当作用户暂停并返回 `HidMediaKey::Pause`（key 2），导致 CarPlay 音乐播几秒就被暂停（日志 `car -> CarPlay media key 2` → `TEARDOWN`）。`cae823d` 起只把 `play` / `pause` 当用户动作，忽略 `stop` 回显
+新固件换了声音系统，旧的播放设备 `media1_out_loop` 和声音通道 `chromium1` 都没有了，要改用 `browser` 和 `chromium`。程序会先试旧的，失败后自动换成新的。启动脚本还要设置 `PIPEWIRE_RUNTIME_DIR=/var/run/pipewire`，否则连不上声音系统。
 
-### 2.3 麦克风 / 语音输入（链路有，实测不可用）
+车机界面（QtCar）重启时会关掉我们的声音通道。CarPlay 窗口重新显示时，程序会把它打开；如果当时窗口是收起的，要等再次打开才会恢复。
 
-- 触发：iPhone 发 `SETUP Audio type=100 (speechrecognition) ... mic=1`
-- 主机：`app_in_voice` 不存在 → 回退 `browser_voice` → `enable chromium-voice cabin`（audiod: `voice-card:capture_1 -> browser-voice:input_MONO linked`）
-- 日志样本（2026-12-30 21:58:59）：
-  ```
-  opening on-demand mic app_in_voice for speechrecognition (LPCM 24000Hz, 20 ms packets)
-  snd_pcm_open(app_in_voice) failed; trying browser_voice
-  first sound from the microphone after 176 ms
-  closed on-demand mic browser_voice: 2150 ms, 95040 frames, 99 packets, 0 read errors, peak 201 of 32768
-  ```
-- 结论：能打开设备、能读包、能发送，但峰值极低（≈ -44 dBFS，几乎只有底噪），Gemini/Siri 无反应；端到端语音识别未通过。车机方向盘/屏幕语音键仍归 Tesla 语音 UI，本程序未接管。之后若调试可查 `browser_voice` 路由/增益/格式（`arecord -D browser_voice ...`）。
+## 音乐自己暂停，暂停键却没反应
 
-- **更正（重看全部日志）**：上面的峰值 201 只是一段约 2 秒的会话。其他会话说话时峰值 -21～-26 dBFS（最高 3084/32768）、RMS 约 -41～-49 dBFS，说明路由正常、只是电平偏小；另外旧代码 48k→24k 直接抽样、没有低通滤波。
-- 处理：`browser_voice` 加 +18 dB 增益（软限幅），LPCM 降采样前先低通（`src/audio/mic_conditioner.h`、`tests/test_mic.cpp`）。**尚未上车验证**，日志电平为增益前数值。
+这两个现象是同一个原因的两面，前后改了三次才改对。
 
-### 2.4 挂挡与全屏（关键结论）
+CarPlay 播放音乐时，会借用车机里喜马拉雅的媒体卡片来显示歌名。车机以为真的是喜马拉雅在联网播放，所以没有 Wi-Fi 和套餐时就会叫停，日志里写着：
 
-- 卡片模式：门关+系安全带时 P→D→R→P 正常，`VAPI_driveRailOn` 始终 true；R 挡 QtCar 自动收卡片、回 P 自动展开
-- 门开/未系安全带 → Tesla 自动驻车回 P（`DI_a166_driverLeft` / `EPBL_a195_parkForDriverIsLeaving`）
-- **全屏方式 A（D-Bus）**：控制条件（P、driveRailOn=true、车门全关、安全带 Latched、driverPresent=true）下只发一次 `maximizeAppWindow string:CarPlay boolean:true`：
-  ```
-  [CorianderAppView] Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked...
-  [DataValueManager] VAPI_driveRailOn now 'false' (was 'true')
-  VAPI_shiftState -> <invalid>
-  ```
-- **全屏方式 B（manifest，`9da4d85` 测试版，不发 D-Bus）**：`sv restart /service/qtcar` 后 CarPlay 以 1920×1200 打开（`Composite window OPEN ... 1920x1200 (viewArea=1)`），QtCar 同样报 `Requesting Drive Rail Power Off...` 并断电，回 P 后再次展开又触发一次
-- 处理：`9101d38` 默认卡片+门控 → `9da4d85` manifest 试验 → `1d7f664` 强制 `fullscreen=false` 并移除全屏/投屏 UI
-
-### 2.5 无线 CarPlay
-
-- 仓库实现：`src/wireless/`（`bluetooth_service`、`bsa_client`、`iap2_wireless`、`hotspot`、`wifi_ap`、`mini_dhcp_mdns`、`lost_key`），设置 `connection=auto`（优先有线），首次使用需 `bsa-dg-overlay.sh` 放宽蓝牙 seccomp 并重启蓝牙
-- 本车设置 `connection=wired`，**未启用未验证**；需要车机 Wi-Fi 打开、手机不能同时与车机原厂蓝牙配对
-
-## 3. 部署与常用命令
-
-```bash
-# 构建（push main 触发 Actions）
-cd /Users/tw/Documents/tw_codex/MCU2-CarPlay-fork && git push origin HEAD:main
-gh run list -R timtangdev/MCU2-CarPlay -L 3
-gh run download <RUN_ID> -R timtangdev/MCU2-CarPlay -n package -D /Users/tw/Documents/tw_codex/MCU2-CarPlay-buildN
-
-# 安装（不传证书时保留 /home/thirdparty/carplay/mfi）
-ssh root@<car> 'rm -rf /tmp/carplay && mkdir -p /tmp/carplay && chmod 700 /tmp/carplay'
-scp MCU2-CarPlay-0.9.4-rc.1.tar.gz root@<car>:/tmp/carplay/
-ssh root@<car> 'cd /tmp/carplay && tar -xzf MCU2-CarPlay-0.9.4-rc.1.tar.gz && sh MCU2-CarPlay/install.sh && rm -rf /tmp/carplay && sh /home/thirdparty/carplay/scripts/start-carplay.sh'
-
-# 诊断
-CAR=root@tesla-car.tailbcfcb9.ts.net
-ssh $CAR 'ps | grep -E "carplayd|QtCar" | grep -v grep'
-ssh $CAR 'tail -50 /run/thirdparty/carplay/carplayd.log'
-ssh $CAR 'timeout 8 ldvs 2>/dev/null | grep -E "^(VAPI_driveRailOn|VAPI_shiftState|VAPI_driverSeatbelt|DOOR_frontDriverDoor)"'
-ssh $CAR 'grep -a -E "CorianderAppView|Drive Rail|driveRailOn now" /var/log/qtcar/current | tail -20'
-ssh $CAR 'tail -30 /var/log/audiod/current | cut -c1-180'
+```text
+checkForConnectivityError(): Stopping playback because premium connectivity is required
 ```
 
-- 持久目录：`/home/thirdparty/carplay`（`bin/`、`scripts/`、`mfi/`、`state/`、`previous/`、`webapp/`）
-- 运行期：`/run/thirdparty/carplay`（tmpfs，重启清空，需重跑 `start-carplay.sh`）
-- 状态文件：`state/settings.properties`（当前 `connection=wired`、`fullscreen=off`）
-- 不要用 `stop-carplay.sh --umount-icon` / `mount-webapp.sh umount`（可能卸掉 web-apps 挂载导致图标消失）
+麻烦在于，车机主动叫停和用户按暂停键，发来的都是同一个 `stop`：
 
-## 4. 本次改动记录（fork main）
+1. 最初，所有 `stop` 都当成用户按了暂停，结果没有 Wi-Fi 时，每换一句歌词音乐就可能停一次。
+2. 后来（`cae823d`）忽略所有 `stop`，音乐不停了，暂停键也失效了。
+3. 接着（`314efc4`）改成按时间判断，只忽略刚更新歌词后的 `stop`。但没有 Wi-Fi 时按方向盘切歌，车机拒绝后也会发 `stop`，音乐还是会停。
+4. 现在（`8b520fc`）直接看车机的联网状态：`GUI_assistantBlockedReason` 为 `OnCellWithNoPremiumConnectivity` 时，忽略所有 `stop`；其他时候都算用户按了暂停。
 
-- `391a22a` `fix: Ryzen/2026.26.300 pipewire audio + touch autodetect`
-- `0459477` `fix: touch device path + stop-carplay chromium fallback`
-- `9101d38` `fix: default card layout + gate maximizeAppWindow on driveRailOn`
-- `9da4d85` `feat: fullscreen via webapp manifest only; quieter audiod fallback`
-- `1d7f664` `fix: card-only UI (remove fullscreen/mirror entries) + reassert audio route`
-- `cae823d` `fix: ignore QtCar SetPlaybackState stop echo (paused CarPlay every few seconds)`
-- `68266fa` / `d19b120` / `5253a8f` docs 更新（结论前置、个人 fork 说明、Model Y 2022 改款 Ryzen 案例）
+实测两次关掉 Wi-Fi，音乐都没有再被误停。代价是在这种状态下，车机上的暂停键不起作用，要在 CarPlay 画面里暂停。
 
-## 5. 未验证 / 后续可选
+## 播放键一直转圈
 
-- 车机冷重启后的恢复（`/run` 清空 → 重跑 `start-carplay.sh`）未最终实测
-- 语音输入未调通（电平/路由/格式待查）
-- 无线 CarPlay 未在 Ryzen 300.12 验证
-- 长期稳定性（长导航/多次插拔/休眠唤醒）
+暂停后马上再按播放，手机恢复得太快，没有报告"暂停过"。程序以为状态没变，就没有回复车机，播放键便一直转圈，最长一次转了 10 秒。
+
+现在每次按播放，0.7 秒后都会把当前状态告诉车机。实测连续快速点击，转圈都在 0.7 秒左右结束。
+
+## 没有 Wi-Fi 时，哪些操作能用
+
+购买高级车载娱乐服务之前的实测结果：
+
+| 操作 | 连着 Wi-Fi | 没有 Wi-Fi，也没有套餐 |
+| --- | --- | --- |
+| 车机屏幕或方向盘：暂停 | 正常 | 不起作用 |
+| 车机屏幕或方向盘：播放 | 正常 | 被车机拒绝 |
+| 方向盘：上一首、下一首 | 正常 | 被车机拒绝 |
+| 音乐继续播放 | 正常 | 正常 |
+
+重新连上 Wi-Fi 后，按键马上恢复。手机热点和购买套餐后的效果还没有测。
+
+## 语音输入
+
+在高德里点语音搜索，用的是车内麦克风，不是手机的。程序能录到声音，也发出去了，但高德听不到。
+
+试过两种办法，都没有解决：
+
+- 声音偏小，加了 18 dB 增益；
+- 48 kHz 的数据包太大，会被拆开发送，改成了更小的包。
+
+原因没有找到，不再继续。这两处改动保留在程序里，打电话的效果还没有测。方向盘上的语音键由 Tesla 自己处理，和 CarPlay 无关。
+
+## 全屏会断开驱动电源
+
+试过两种方法：由程序请求车机最大化窗口，以及把应用设为默认全屏打开。两种都会触发：
+
+```text
+Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked
+```
+
+随后驱动电源关闭，挡位变成无效。车门关好、系好安全带、停在 P 挡时也一样。所以程序固定使用卡片模式，设置里的全屏和有线投屏入口也已移除。
+
+## 挂 D 挡后又跳回 P 挡
+
+除了全屏，还有一个和 CarPlay 无关的原因：驾驶位车门没关好或没系安全带时，Tesla 会自动驻车。关好车门、系上安全带后，卡片模式下换挡正常。
+
+## 还没测过的
+
+- 购买高级车载娱乐服务后，或连接手机热点时的媒体按键
+- 打电话时对方听到的声音
+- 车机重启后的完整恢复过程
+- 无线 CarPlay
+- 长时间导航、反复插拔、休眠唤醒后的稳定性

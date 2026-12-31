@@ -1,65 +1,75 @@
-# Handoff：MCU2-CarPlay（timtangdev fork）— Tesla Model Y / AMD Ryzen / 2026.26.300.12
+# 交接说明
 
-更新时间：2026-12-31
-详细实测记录见：`docs/ryzen-300.12-experience.md`。
+更新时间：2026-12-31。给接手这个项目的人看：现在能用到什么程度、怎么装、出问题看哪里。
+每个问题是怎么查出来的，见[实测记录](docs/ryzen-300.12-experience.md)。
 
-## 0. 结论先看
+## 现在的状态
 
-- **个人 fork**：不是上游核心开发者仓库，仅为个人车辆实测/自用。只在 **Tesla Model Y（中国区）/ AMD Ryzen Embedded V1807F / 2026.26.300.12** 上实测；其他车型、芯片平台（Intel MCU2 / AMD Ryzen）、固件、地区未知，风险自负。
-- **唯一可用形态：有线 CarPlay + 右侧卡片模式**。
-- **全屏不可用（已实测，两种方式均触发断电）**：
-  1. 应用发 D-Bus `maximizeAppWindow string:CarPlay boolean:true` → QtCar `Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked` → `VAPI_driveRailOn=false`、`VAPI_shiftState=<invalid>`（门关/系安全带/驾驶员在座/P 档也复现）。
-  2. 只靠 webapp.json `appWindowDefaultOpensToMaximized: true`（不发 D-Bus）→ QtCar 重启后全屏打开时同样触发断电。
-  - 已处理：代码强制 `fullscreen=false`；设置 UI 移除“全屏/卡片”和“有线投屏”；卡片右下角快捷按钮禁用。
-- **挂 D 自动回 P 的另一个原因（与 CarPlay 无关）**：驾驶位车门打开或安全带未系 → Tesla 自动驻车（`DI_a166_driverLeft` / `EPBL_a195_parkForDriverIsLeaving`）。关门+系安全带后 P/D/R 正常。
-- **已验证**：有线 CarPlay 画面（VA-API + EGL 零拷贝）、触摸（自动探测 `/dev/input/event2`）、音频输出（`browser` PCM + audiod `chromium`）、QtCar 重启后音频路由 reassert。
-- **语音输入：已放弃（实测不可用）**。车内麦克风路由和电平正常（`browser_voice`，加 +18 dB 后仍不行），48 kHz 改成 10 ms 小包（避免 IPv6 分片）后高德仍识别不到，原因未定位。车机自带语音键归 Tesla。
-- **无线 CarPlay**：仓库有实验性实现（设置 `PreferWired`、`bsa-dg-overlay.sh`、`src/wireless/`），本车 `WiredOnly` 未启用未验证。
-- 当前 fork main 提交：
-  - `cae823d` 忽略 QtCar 的 `SetPlaybackState source='XimalayaWeb' state='stop'` 回显（旧版误当作用户暂停，发 media key 2 → 音乐播放几秒就被暂停）
-  - **上一条的结论已更正**：暂停键发的也是 `stop`；QtCar 自己发的 `stop` 只在“移动网络且无高级车载娱乐服务”（`GUI_assistantBlockedReason=OnCellWithNoPremiumConnectivity`）时出现。现在仅在该状态下忽略 `stop`。该状态下方向盘/媒体卡片切歌也会被 QtCar 拒绝并弹窗（`next(): error because playback requires wifi`），需在 CarPlay 画面里操作，或让车机连 Wi-Fi。
-  - `1d7f664` card-only UI（移除全屏/投屏入口、禁快捷按钮）+ `AudioEngine::reassert_route`
-  - `9da4d85` fullscreen via manifest only（试验失败，已弃用）+ chromium1 回退缓存
-  - `9101d38` default card + maximizeAppWindow driveRail 门控
-  - `391a22a` / `0459477` PipeWire 音频/触摸修复
+只在一台车上测过：Tesla Model Y 2022 改款（中国区，AMD Ryzen），固件 `2026.26.300.12`。换车型、芯片或固件，结果都可能不同。
 
-## 1. 仓库 / 构建 / 部署
+| 功能 | 状态 |
+| --- | --- |
+| 有线 CarPlay：画面、触摸、声音 | 正常 |
+| 车机屏幕和方向盘的暂停、播放、切歌 | 连着 Wi-Fi 时正常 |
+| 同上，但车机没连 Wi-Fi，也没买高级车载娱乐服务 | 车机会拒绝播放和切歌并弹窗，只能在 CarPlay 画面里操作 |
+| 高德等 App 的语音输入 | 不能用，已放弃 |
+| 打电话时对方能否听清 | 没测 |
+| 全屏 | 不能用，会让车辆断开驱动电源，不要再试 |
+| 无线 CarPlay | 没测 |
+| 车机重启后恢复 | 要手动运行启动脚本；完整流程没测过 |
 
-- 工作仓库：`/Users/tw/Documents/tw_codex/MCU2-CarPlay-fork`（GitHub `timtangdev/MCU2-CarPlay` main；上游 `AfeiFun/MCU2-CarPlay`，源于 `DooperJ/MCU2-CarPlay`）
-- 构建（push main 触发 `.github/workflows/build.yml`）：
-  ```bash
-  cd /Users/tw/Documents/tw_codex/MCU2-CarPlay-fork && git push origin HEAD:main
-  gh run list -R timtangdev/MCU2-CarPlay -L 3
-  gh run download <RUN_ID> -R timtangdev/MCU2-CarPlay -n package -D /Users/tw/Documents/tw_codex/MCU2-CarPlay-buildN
-  ```
-- 已部署最新产物：`MCU2-CarPlay-build6/MCU2-CarPlay-0.9.4-rc.1.tar.gz`（`cae823d`，车上 `carplayd` MD5 `dd73bd00…` 已核对，暂停问题实车验证通过）
-- 车机部署：`/home/thirdparty/carplay`（持久，含 `mfi/`、`state/`、`previous/`）；运行期 tmpfs `/run/thirdparty/carplay`（`/home`、`/var` 为 noexec）
-- 启停：
-  ```bash
-  sh /home/thirdparty/carplay/scripts/start-carplay.sh              # 启动；冷重启后需重跑
-  sh /home/thirdparty/carplay/scripts/start-carplay.sh --refresh-icon
-  sh /home/thirdparty/carplay/scripts/stop-carplay.sh               # 停 carplayd，保留图标
-  # ⚠️ 不要用 stop-carplay.sh --umount-icon / mount-webapp.sh umount（会卸掉 web-apps 挂载，图标消失）
-  ```
-- 证书：`/home/thirdparty/carplay/mfi/certificate.p7b`、`identity.pk8`（Mac 备份 `~/Downloads/`）
+车上装的是 build10（提交 `8b520fc`，`mic-gain` 分支），还没合并到 `main`。
 
-## 2. 常用诊断
+## 接下来
 
-普通 `ssh` 若卡在 banner / 被断开（Mac 上 Clash fake-IP 会把域名解析到 198.19.x.x），改走 Tailscale 自带通道：`ssh -o ProxyCommand="tailscale nc tesla-car 22" root@tesla-car`。
+1. **购买高级车载娱乐服务后复测。** 先看车机的套餐状态 `VAPI_connectivityPackage` 是否不再是 `Base`，再关掉 Wi-Fi，重试暂停、播放和切歌。预计弹窗会消失，车机暂停键也会恢复，不用改程序，但还没验证。
+2. **试试手机热点。** 车机只要连着 Wi-Fi 就会放行，热点按理也行，同样没验证。
+3. 打一个电话，确认对方听得清、没有回声。麦克风加过 18 dB 增益，可能需要调整。
+4. 测一次车机重启后的恢复，再考虑开机自动启动。
+
+## 编译和安装
+
+推送到 GitHub 后会自动编译和测试，大约 1 分 40 秒：
 
 ```bash
-CAR=root@tesla-car.tailbcfcb9.ts.net
-ssh $CAR 'ps | grep -E "carplayd|QtCar" | grep -v grep'
-ssh $CAR 'tail -50 /run/thirdparty/carplay/carplayd.log'
-ssh $CAR 'timeout 8 ldvs 2>/dev/null | grep -E "^(VAPI_driveRailOn|VAPI_shiftState|VAPI_driverSeatbelt|DOOR_frontDriverDoor)"'
-ssh $CAR 'grep -a -E "CorianderAppView|Drive Rail|driveRailOn now" /var/log/qtcar/current | tail -20'
-ssh $CAR 'tail -30 /var/log/audiod/current | cut -c1-180'
+git push
+gh run list -R timtangdev/MCU2-CarPlay -L 3
+gh run download <编号> -R timtangdev/MCU2-CarPlay -n package -D ../MCU2-CarPlay-buildN
 ```
 
-## 3. 已知限制 / 下一步（可选）
+把安装包传到车上，解压后运行 `install.sh`，再运行启动脚本。请在 P 挡操作，CarPlay 会中断几秒。已装好的证书、配对和设置会保留，上一版会备份到 `previous/`。
 
-1. **全屏永久放弃**：不要再启用 `fullscreen=on` / `appWindowDefaultOpensToMaximized=true`。
-2. **语音输入已放弃**；电话通话的麦克风效果未测。
-3. **冷重启恢复未最终实测**：重启会清 `/run`，需手动重跑 `start-carplay.sh`；脚本的挂载/启动路径此前已跑通，但未在真实冷重启后验证。
-4. **无线 CarPlay 未验证**（Ryzen 300.12）。
-5. 文档此前记录提及过另一套 CarPlay 方案，本仓库不记录其情况；`--umount-icon` 仍避免使用。
+```bash
+sh /home/thirdparty/carplay/scripts/start-carplay.sh    # 启动，车机重启后也要运行
+sh /home/thirdparty/carplay/scripts/stop-carplay.sh     # 停止，保留图标
+```
+
+不要用 `stop-carplay.sh --umount-icon` 或 `mount-webapp.sh umount`，会让菜单里的图标消失。
+
+程序装在 `/home/thirdparty/carplay`。运行时文件和日志在 `/run/thirdparty/carplay`，车机重启就会清空，需要的日志要提前保存。
+
+## 连接车机
+
+车机的名称和 IP 用 `tailscale status` 查，不要写进仓库，因为仓库是公开的。
+
+如果 `ssh` 卡住或马上断开，改走 Tailscale 自带的通道。我们遇到过 Mac 上的 Clash 把车机域名解析到错误的地址：
+
+```bash
+ssh -o ProxyCommand="tailscale nc <车机名称> 22" root@<车机名称>
+```
+
+## 出问题时看哪里
+
+以下命令在车机上运行：
+
+```bash
+tail -50 /run/thirdparty/carplay/carplayd.log           # CarPlay 程序日志
+tail -30 /var/log/audiod/current                        # 声音通道
+grep -a XimalayaWeb /var/log/qtcar/current | tail -30   # 车机如何处理媒体按键
+lv VAPI_shiftState                                      # 当前挡位
+lv GUI_assistantBlockedReason                           # 是否因为没有 Wi-Fi 和套餐而受限
+```
+
+QtCar 的旧日志在 `/var/log/qtcar/*.s`，是 gzip 压缩的，用 `gzip -dc` 查看。
+
+`carplayd.log` 启动后会有两条警告：`enable chromium1 cabin failed` 和 `media1_out_loop failed`。这是程序先试旧固件的声音通道，再换到新通道，不影响使用。
