@@ -85,7 +85,7 @@ for evdir in /sys/class/input/event*; do
     [ -r "$evdir/device/name" ] || continue
     case "$(cat "$evdir/device/name" 2>/dev/null)" in
         *CapacitiveTouchScreen*|*TouchScreen*|*Touchscreen*)
-            TOUCH_DEV="/dev/$(basename "$evdir")"
+            TOUCH_DEV="/dev/input/$(basename "$evdir")"
             break
             ;;
     esac

@@ -27,11 +27,19 @@ if [ -f "$PIDFILE" ]; then
     rm -f "$PIDFILE"
 fi
 
-# Belt-and-suspenders AudiodService chromium1 rollback (only if media1bridge is NOT running)
+# Belt-and-suspenders AudiodService rollback (only if media1bridge is NOT running)
 if ! grep -q "^run" /service/media1bridge/supervise/stat 2>/dev/null; then
     dbus-send --system --type=method_call \
         --dest=com.tesla.AudiodService /AudiodService \
         com.tesla.AudiodService.stream string:"audio-manager" string:"disable chromium1" \
+        >/dev/null 2>&1 || \
+    dbus-send --system --type=method_call \
+        --dest=com.tesla.AudiodService /AudiodService \
+        com.tesla.AudiodService.stream string:"audio-manager" string:"disable chromium" \
+        >/dev/null 2>&1 || true
+    dbus-send --system --type=method_call \
+        --dest=com.tesla.AudiodService /AudiodService \
+        com.tesla.AudiodService.stream string:"audio-manager" string:"disable chromium-voice" \
         >/dev/null 2>&1 || true
 fi
 
