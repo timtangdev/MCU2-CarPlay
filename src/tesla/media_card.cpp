@@ -199,8 +199,12 @@ std::optional<HidMediaKey> MediaCard::on_car_message(const std::string& json, ui
     } else if (method == "TogglePrev" || method == "togglePrev" || method == "SkipBackward") {
         return HidMediaKey::PrevTrack;
     } else if (method == "SetPlaybackState") {
+        // QtCar mirrors state updates back as SetPlaybackState; on 2026.26.300 it sends
+        // source='XimalayaWeb' state='stop' repeatedly while CarPlay audio is actually
+        // playing. Treating that as a user pause made music stop every few seconds.
+        // Only explicit play/pause transitions are user actions.
         if (ours && state == "play") return HidMediaKey::Play;
-        if (ours && (state == "pause" || state == "stop")) return HidMediaKey::Pause;
+        if (ours && state == "pause") return HidMediaKey::Pause;
         if (!ours && !source.empty() && state == "play") release(false);
     } else if (method == "togglePlay" || method == "TogglePlay") {
         return HidMediaKey::Play;
