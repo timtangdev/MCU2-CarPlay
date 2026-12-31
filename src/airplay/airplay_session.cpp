@@ -322,9 +322,10 @@ PlistValue AirPlayServer::build_info_plist() const {
     };
     PlistValue latencies = PlistValue::make_array({
         make_lat(100, nullptr), make_lat(100, "default"), make_lat(100, "media"),
-        make_lat(100, "telephony"), make_lat(100, "speechRecognition"), make_lat(100, "alert"),
+        make_lat(100, "speechRecognition"), make_lat(100, "alert"),
         make_lat(101, nullptr), make_lat(101, "default"), make_lat(102, "default"),
     });
+    if (cfg_.microphone) latencies.array_val.push_back(make_lat(100, "telephony"));
 
     auto make_afmt = [](int type, const char* atype, uint64_t out_fmt, uint64_t in_fmt) {
         PlistValue e = PlistValue::make_dict();
@@ -348,11 +349,11 @@ PlistValue AirPlayServer::build_info_plist() const {
         make_afmt(100, "default", pcm_48 | opus, in_voice),
         make_afmt(100, "alert", pcm_48 | opus, 0),
         make_afmt(100, "media", pcm_48, 0),
-        make_afmt(100, "telephony", pcm_mono_48 | opus, in_voice),
         make_afmt(100, "speechRecognition", pcm_mono_48 | opus, in_voice),
         make_afmt(101, "default", pcm_48 | opus, 0),
         make_afmt(102, "media", aac_48, 0),
     });
+    if (cfg_.microphone) afmts.array_val.push_back(make_afmt(100, "telephony", pcm_mono_48 | opus, in_voice));
 
     // Display entry with viewAreas (card + maximized)
     PlistValue areas = PlistValue::make_array();
@@ -410,12 +411,13 @@ PlistValue AirPlayServer::build_info_plist() const {
         PlistValue::make_string("enhancedRequestCarUI"),
     }));
     info.set("displays", PlistValue::make_array({std::move(disp)}));
-    info.set("hidDevices", PlistValue::make_array({
+    PlistValue hid = PlistValue::make_array({
         airplay_hid::touch_device(cfg_.width_pixels, cfg_.height_pixels, kMainUuid),
         airplay_hid::knob_device(kMainUuid),
         airplay_hid::media_device(kMainUuid),
-        airplay_hid::telephony_device(kMainUuid),
-    }));
+    });
+    if (cfg_.microphone) hid.array_val.push_back(airplay_hid::telephony_device(kMainUuid));
+    info.set("hidDevices", std::move(hid));
     if (cfg_.hevc) {
         info.set("hevcInfo", PlistValue::make_dict());
     }

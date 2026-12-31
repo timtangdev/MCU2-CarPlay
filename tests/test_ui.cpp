@@ -184,6 +184,27 @@ void test_display_layout_and_info() {
     CHECK(disp->get("viewAreas")->array_val[2].get("heightPixels")->as_int() == 980);
     CHECK(!info.get("hevcInfo") && !info.get("oemIcons"));
 
+    // Without a microphone calls are not offered in any way; music and the rest stay.
+    const auto entries = [](const PlistValue& in, const char* list, const char* audio_type) {
+        int n = 0;
+        for (const auto& e : in.get(list)->array_val) n += e.get("audioType") && e.get("audioType")->as_string() == audio_type;
+        return n;
+    };
+    const auto inputs = [](const PlistValue& in) {
+        int n = 0;
+        for (const auto& e : in.get("audioFormats")->array_val) n += e.get("audioInputFormats") != nullptr;
+        return n;
+    };
+    CHECK(entries(info, "audioFormats", "telephony") == 1 && entries(info, "audioLatencies", "telephony") == 1);
+    CHECK(inputs(info) > 0 && info.get("hidDevices")->array_val.size() == 4);
+    AirPlayServerConfig no_calls = cfg;
+    no_calls.microphone = false;
+    AirPlayServer quiet(stack, mfi, store, no_calls, {});
+    info = quiet.build_info_plist();
+    CHECK(entries(info, "audioFormats", "telephony") == 0 && entries(info, "audioLatencies", "telephony") == 0);
+    CHECK(inputs(info) == 0 && info.get("hidDevices")->array_val.size() == 3);
+    CHECK(entries(info, "audioFormats", "media") == 2 && entries(info, "audioFormats", "default") == 2);
+
     cfg.oem_icon_label = "投屏设置";
     cfg.oem_icon_png = {1, 2, 3};
     AirPlayServer srv(stack, mfi, store, cfg, {});

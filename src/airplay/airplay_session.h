@@ -44,6 +44,8 @@ struct AirPlayServerConfig {
     int height_mm = kDisplaySizes[kDefaultDisplaySize - 1].h;
     int fps = 60;
     bool hevc = true;
+    // false: no microphone, and phone calls are not offered either, so that the iPhone leaves them on
+    // the car's own Bluetooth.
     bool microphone = true;
     std::vector<AirPlayViewArea> view_areas = {
         {kViewAreas[0].w, kViewAreas[0].h, 0, 0},

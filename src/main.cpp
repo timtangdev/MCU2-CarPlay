@@ -107,7 +107,7 @@ void print_usage(const char* argv0) {
         "  --font PATH         UI font with Chinese glyphs (default: search the system fonts)\n"
         "  --hevc              Start with H.265 regardless of the saved setting\n"
         "  --no-hevc           Start with H.264 regardless of the saved setting\n"
-        "  --no-mic            Disable microphone uplink\n"
+        "  --no-mic            No microphone and no phone calls over CarPlay: calls stay on the car's Bluetooth\n"
         "  --no-media-panel    Disable ChromiumAdapter media panel sync\n"
         "  --wireless          Start with wireless as the fallback for the cable, regardless of the saved setting\n"
         "  --no-wireless       Start with the cable only, regardless of the saved setting\n"
@@ -822,7 +822,7 @@ int main(int argc, char** argv) {
     LOGI(kTag, "carplayd running (press Ctrl-C or SIGTERM to stop cleanly)");
 
     // Watches over calls: is there a microphone signal, and does the car's own hands-free have the call?
-    bool mic_warned = false, factory_call = false, silent_call_told = false;
+    bool mic_warned = false, factory_call = false, silent_call_logged = false;
     uint64_t next_mic_log = 0, next_call_check = 0, last_mic_ms = 0;
     const auto db = [](double v) { return v > 0 ? 20.0 * std::log10(v / 32768.0) : -120.0; };
     while (!g_stop.load()) {
@@ -902,18 +902,15 @@ int main(int argc, char** argv) {
             const bool call = session_link.load() != LinkKind::None && factory_call_active();
             if (call != factory_call) {
                 factory_call = call;
-                silent_call_told = false;
+                silent_call_logged = false;
                 call_recovery.on_car_call(call);
                 LOGI(kTag, "call over the car's own Bluetooth %s", call ? "started" : "ended");
             }
         }
         // The car's hands-free profile mutes other sound during its call, also a CarPlay call's.
-        if (factory_call && in_call.load() && !silent_call_told) {
-            silent_call_told = true;
+        if (factory_call && in_call.load() && !silent_call_logged) {
+            silent_call_logged = true;
             LOGW(kTag, "the call's sound is on CarPlay while the car's own Bluetooth has the call: it will not be heard");
-            if (ui) ui->show_alert(localized(
-                "通话声音在 CarPlay，车里听不到。请在手机通话界面点“音频”，选择车机蓝牙",
-                "This call will not be heard over CarPlay. In the iPhone call controls, choose the car's Bluetooth as the audio output."));
         }
         if (call_recovery.due(now) && session_link.load() == LinkKind::Wired && !in_call.load() &&
             !mirror_active.load(std::memory_order_acquire) && usb.is_connected()) {
