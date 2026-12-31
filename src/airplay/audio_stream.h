@@ -79,6 +79,9 @@ public:
     MicPacketizer(Bytes key32, uint8_t payload_type);
     Bytes seal(const uint8_t* payload, size_t len, uint32_t rtp_samples);
     static Bytes swap_pcm_le_to_be(const int16_t* samples, size_t count);
+    // Packet length for mono LPCM: 20 ms, or 10 ms where 20 ms would not fit into one Ethernet
+    // frame (48 kHz: 1920 bytes) and would be sent as IP fragments.
+    static constexpr int lpcm_frame_ms(int sample_rate) { return sample_rate * 2 / 50 > 1300 ? 10 : 20; }
 
 private:
     Bytes key_;

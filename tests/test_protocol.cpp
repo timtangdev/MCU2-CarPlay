@@ -633,8 +633,21 @@ void test_lwip_ipv6_stack() {
 
 } // namespace
 
+// Every microphone packet must fit into one Ethernet frame (IPv6 + UDP headers: 48 bytes).
+static void test_mic_packet_size() {
+    for (int rate : {8000, 16000, 24000, 48000}) {
+        const int samples = rate * MicPacketizer::lpcm_frame_ms(rate) / 1000;
+        MicPacketizer packetizer(Bytes(32, 7), 100);
+        const Bytes pcm(static_cast<size_t>(samples) * 2, 1);
+        CHECK(packetizer.seal(pcm.data(), pcm.size(), static_cast<uint32_t>(samples)).size() + 48 <= 1500);
+    }
+    CHECK(MicPacketizer::lpcm_frame_ms(24000) == 20 && MicPacketizer::lpcm_frame_ms(48000) == 10);
+    std::printf("[PASS] test_mic_packet_size\n");
+}
+
 int main() {
     test_bplist();
+    test_mic_packet_size();
     test_plist_xml();
     test_tlv8();
     test_ncm_codec();

@@ -533,7 +533,7 @@ RtspResponse AirPlayServer::handle_setup(const RtspRequest& req) {
                                 ? static_cast<int>(entry.get("framesPerPacket")->as_int()) : 0;
                             mc.frame_ms = (fpp > 0 && fmt.sample_rate > 0)
                                 ? std::clamp(static_cast<int>(std::llround(fpp * 1000.0 / fmt.sample_rate)), 5, 60)
-                                : 20;
+                                : MicPacketizer::lpcm_frame_ms(fmt.sample_rate);
                             mc.clock_rate = fmt.sample_rate;
                         }
                         if (mc.key32.size() == 32) mic_cfg = std::move(mc);
