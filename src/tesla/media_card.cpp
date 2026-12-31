@@ -19,6 +19,8 @@ constexpr uint64_t kRepeatMs = 350;       // after selecting: the source may not
 constexpr uint64_t kWakeSettleMs = 150;   // the source takes the card shortly after WakePlayback
 constexpr uint64_t kWakeIntervalMs = 5000; // never answer our own echo
 constexpr uint64_t kStateRepeatMs = 60;   // lands after chromium-app's stale "loading"/"stopped"
+constexpr uint64_t kAutoStopMs = 300;    // the car's own stop follows an item by about 30 ms
+constexpr uint64_t kCellSwitchMs = 3000; // ... or comes with the switch to cellular
 
 std::string json_escape(const std::string& s) {
     std::string out;
@@ -163,6 +165,11 @@ void MediaCard::on_car_connected() {
     if (claimed_) refresh_ = true;
 }
 
+void MediaCard::set_cell_only(bool cell_only, uint64_t now) {
+    if (cell_only && !cell_only_) cell_since_ = now;
+    cell_only_ = cell_only;
+}
+
 std::optional<HidMediaKey> MediaCard::on_car_message(const std::string& json, uint64_t now) {
     const std::string method = json_extract_string(json, "method");
     if (method.empty() || !enabled_) return std::nullopt;
@@ -199,12 +206,17 @@ std::optional<HidMediaKey> MediaCard::on_car_message(const std::string& json, ui
     } else if (method == "TogglePrev" || method == "togglePrev" || method == "SkipBackward") {
         return HidMediaKey::PrevTrack;
     } else if (method == "SetPlaybackState") {
-        // QtCar mirrors state updates back as SetPlaybackState; on 2026.26.300 it sends
-        // source='XimalayaWeb' state='stop' repeatedly while CarPlay audio is actually
-        // playing. Treating that as a user pause made music stop every few seconds.
-        // Only explicit play/pause transitions are user actions.
+        // On 2026.26.300 the pause button sends 'stop'. QtCar also sends 'stop' by itself while the
+        // car is on cellular without a premium plan ("Stopping playback because premium connectivity
+        // is required"): right after every item it is sent, and once when it switches to cellular.
+        // CarPlay music does not use the car's connection, so those must not pause the phone.
         if (ours && state == "play") return HidMediaKey::Play;
-        if (ours && state == "pause") return HidMediaKey::Pause;
+        if (ours && state == "stop" && cell_only_ &&
+            (now < item_sent_at_ + kAutoStopMs || now < cell_since_ + kCellSwitchMs)) {
+            LOGI(kTag, "ignoring the car's own stop (cellular without premium connectivity)");
+            return std::nullopt;
+        }
+        if (ours && (state == "pause" || state == "stop")) return HidMediaKey::Pause;
         if (!ours && !source.empty() && state == "play") release(false);
     } else if (method == "togglePlay" || method == "TogglePlay") {
         return HidMediaKey::Play;
@@ -261,6 +273,7 @@ std::vector<std::string> MediaCard::poll(uint64_t now) {
         out.push_back(message("NowPlayingItemDidChange", item));
         out.push_back(state_message());
         state_at_ = now + kStateRepeatMs;
+        item_sent_at_ = now;
     } else if (state_due || status_ != shown_status_) {
         out.push_back(state_message());
     }

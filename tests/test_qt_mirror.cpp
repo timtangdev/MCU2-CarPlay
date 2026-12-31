@@ -197,6 +197,9 @@ void test_handshake_and_sbuf() {
 }
 
 void test_vehicle_state_and_audio_le() {
+    CHECK(VehicleStateMonitor::parse_cell_only("\"OnCellWithNoPremiumConnectivity\"\n") == 1);
+    CHECK(VehicleStateMonitor::parse_cell_only("\"None\"") == 0);
+    CHECK(VehicleStateMonitor::parse_cell_only("<invalid>") == -1 && VehicleStateMonitor::parse_cell_only("") == -1);
     CHECK(VehicleStateMonitor::parse_park_value("\"P\"\n") == 1);
     CHECK(VehicleStateMonitor::parse_park_value("\"Park\"") == 1);
     CHECK(VehicleStateMonitor::parse_park_value("1") == 1);

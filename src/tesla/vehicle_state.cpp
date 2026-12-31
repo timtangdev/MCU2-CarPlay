@@ -76,6 +76,17 @@ int VehicleStateMonitor::parse_bool_value(const std::string& raw) {
     return -1;
 }
 
+int VehicleStateMonitor::parse_cell_only(const std::string& raw) {
+    const std::string s = strip_quotes_and_space(raw);
+    if (s.empty() || s == "sna" || s.find("invalid") != std::string::npos) return -1;
+    return s == "oncellwithnopremiumconnectivity" ? 1 : 0;
+}
+
+int VehicleStateMonitor::query_cell_only() {
+    std::string raw;
+    return query_lv("GUI_assistantBlockedReason", raw) ? parse_cell_only(raw) : -1;
+}
+
 bool VehicleStateMonitor::query_lv(const char* key, std::string& out) {
     int fds[2];
     if (::pipe(fds) != 0) return false;
@@ -178,6 +189,14 @@ void VehicleStateMonitor::loop() {
                 LOGI(kTag, "night mode -> %s", n == 1 ? "NIGHT" : "DAY");
                 if (cbs_.on_night_changed) cbs_.on_night_changed(n == 1);
             }
+        }
+
+        // 4. Cellular without a premium plan: QtCar stops streaming sources by itself then
+        const int cell_only = query_cell_only();
+        if (cell_only >= 0 && cell_only != cell_only_) {
+            cell_only_ = cell_only;
+            LOGI(kTag, "cellular without premium connectivity -> %s", cell_only == 1 ? "YES" : "NO");
+            if (cbs_.on_cell_only_changed) cbs_.on_cell_only_changed(cell_only == 1);
         }
 
         std::unique_lock<std::mutex> lk(cv_mu_);

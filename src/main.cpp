@@ -312,6 +312,7 @@ int main(int argc, char** argv) {
     if (use_media_panel) {
         media_panel = std::make_unique<MediaPanelBridge>(18777, 9001);
         media_panel->set_enabled(settings.media_panel);
+        media_panel->set_cell_only_query([] { return VehicleStateMonitor::query_cell_only(); });
         media_panel->start();
     }
 
@@ -804,6 +805,9 @@ int main(int argc, char** argv) {
         vcbs.on_night_changed = [&](bool night) {
             LOGI(kTag, "syncing CarPlay nightMode=%d", night ? 1 : 0);
             hub.send_night_mode(night);
+        };
+        vcbs.on_cell_only_changed = [&](bool cell_only) {
+            if (media_panel) media_panel->set_cell_only(cell_only);
         };
         vehicle_state.set_callbacks(std::move(vcbs));
         vehicle_state.start();

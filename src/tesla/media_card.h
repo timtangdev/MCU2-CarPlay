@@ -32,6 +32,9 @@ public:
 
     // The car
     void on_car_connected(); // nothing sent earlier can be relied on
+    // The car is online over cellular without a premium plan: QtCar then stops the borrowed source
+    // by itself, see on_car_message().
+    void set_cell_only(bool cell_only, uint64_t now);
     std::optional<HidMediaKey> on_car_message(const std::string& json, uint64_t now);
 
     std::vector<std::string> poll(uint64_t now);
@@ -77,6 +80,9 @@ private:
     uint64_t wake_at_ = 0;
     uint64_t last_wake_ = 0;
     uint64_t state_at_ = 0;
+    uint64_t item_sent_at_ = 0; // when the car was last sent an item
+    bool cell_only_ = false;
+    uint64_t cell_since_ = 0;
 };
 
 } // namespace carplay

@@ -223,6 +223,31 @@ void test_card_and_car() {
     CHECK(x.car("SetPlaybackState", "\"source\":\"XimalayaWeb\",\"state\":\"pause\"") == HidMediaKey::Pause);
     CHECK(x.car("SetPlaybackState", "\"source\":\"XimalayaWeb\",\"state\":\"play\"") == HidMediaKey::Play);
 
+    // The pause button sends "stop", and so does QtCar by itself on cellular without premium.
+    {
+        const char* stop = "\"source\":\"XimalayaWeb\",\"state\":\"stop\"";
+        Card c;
+        c.play(song("A", "B", "C"));
+        c.cover("a.jpg");
+        CHECK(!c.at(0).empty());
+        c.t += 30;
+        CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause); // on Wi-Fi it is always the user
+        c.at(5000);
+        c.card.set_cell_only(true, c.t);
+        CHECK(!c.car("SetPlaybackState", stop)); // the moment the car switches to cellular
+        c.t += 5000;
+        CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause);
+        for (const char* line : {"A lyric line", "Another line", "One more line"}) {
+            c.play(song(line, "B", "C"));
+            CHECK(count(c.at(4000), "NowPlayingItemDidChange") == 1);
+            c.t += 37; // as recorded
+            c.card.set_cell_only(true, c.t); // still on cellular: not a new switch
+            CHECK(!c.car("SetPlaybackState", stop));
+            c.t += 1000;
+            CHECK(c.car("SetPlaybackState", stop) == HidMediaKey::Pause);
+        }
+    }
+
     // The adapter restarts: everything again, without taking the source again.
     x.card.on_car_connected();
     m = x.at(0);

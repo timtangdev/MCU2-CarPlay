@@ -118,6 +118,15 @@ void MediaPanelBridge::pause_for(int ms) {
     for (; ms > 0 && !stop_.load(); ms -= 100) ::usleep(100000);
 }
 
+void MediaPanelBridge::set_cell_only_query(std::function<int()> query) {
+    cell_only_query_ = std::move(query);
+}
+
+void MediaPanelBridge::set_cell_only(bool cell_only) {
+    std::lock_guard<std::mutex> lk(mu_);
+    card_.set_cell_only(cell_only, now_ms());
+}
+
 void MediaPanelBridge::set_enabled(bool enable) {
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -313,10 +322,16 @@ bool MediaPanelBridge::ws_receive(int fd, Bytes& rx) {
         if (op == 0x8) return false;
         if (op == 0x9 && !ws_send(fd, 0xa, payload.data(), payload.size())) return false;
         if (op != 0x1) continue;
+        const std::string text(payload.begin(), payload.end());
+        const uint64_t received = now_ms();
+        // A stop can arrive in the very moment the car switches to cellular, before the regular poll.
+        int cell_only = -1;
+        if (cell_only_query_ && text.find("SetPlaybackState") != std::string::npos) cell_only = cell_only_query_();
         std::optional<HidMediaKey> key;
         {
             std::lock_guard<std::mutex> lk(mu_);
-            key = card_.on_car_message(std::string(payload.begin(), payload.end()), now_ms());
+            if (cell_only >= 0) card_.set_cell_only(cell_only == 1, received);
+            key = card_.on_car_message(text, received);
         }
         if (key && on_key_) {
             LOGI(kTag, "car -> CarPlay media key %d", static_cast<int>(*key));

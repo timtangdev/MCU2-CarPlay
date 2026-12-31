@@ -23,6 +23,9 @@ public:
     ~MediaPanelBridge();
 
     void set_callback(MediaKeyCb on_key); // before the first phone session
+    // Asks right now whether the car is on cellular without a premium plan (-1 = unknown).
+    void set_cell_only_query(std::function<int()> query); // before start()
+    void set_cell_only(bool cell_only);
     void set_enabled(bool enable);
     void start();
     void stop();
@@ -45,6 +48,7 @@ private:
     const uint16_t http_port_;
     const uint16_t ws_port_;
     MediaKeyCb on_key_;
+    std::function<int()> cell_only_query_;
     CoverStore covers_;
 
     std::mutex mu_;

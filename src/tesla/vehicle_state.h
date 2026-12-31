@@ -18,6 +18,7 @@ public:
         std::function<void(bool parked)> on_park_changed;
         std::function<void(bool night)> on_night_changed;
         std::function<void(bool drive_rail_on)> on_drive_rail_changed;
+        std::function<void(bool cell_only)> on_cell_only_changed;
     };
 
     VehicleStateMonitor() = default;
@@ -35,7 +36,11 @@ public:
     // Returns -1 if unknown, 0 = off, 1 = drive rail powered (vehicle awake / ready to drive).
     int drive_rail_state() const { return drive_rail_on_.load(std::memory_order_acquire); }
 
+    // Reads right now: 1 = online over cellular without a premium plan, 0 = not, -1 = unknown.
+    static int query_cell_only();
+
     // Exposed for unit testing: parse lv raw output strings.
+    static int parse_cell_only(const std::string& raw);
     static int parse_park_value(const std::string& raw);
     static int parse_bool_value(const std::string& raw);
 
@@ -48,6 +53,7 @@ private:
     std::atomic<int> parked_{-1};
     std::atomic<int> night_{-1};
     std::atomic<int> drive_rail_on_{-1};
+    int cell_only_ = -1; // worker thread only
     std::mutex cv_mu_;
     std::condition_variable cv_;
     std::thread worker_;
