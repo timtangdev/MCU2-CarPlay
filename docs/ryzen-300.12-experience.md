@@ -70,7 +70,7 @@ checkForConnectivityError(): Stopping playback because premium connectivity is r
 | 方向盘：上一首、下一首 | 正常 | 被车机拒绝 |
 | 音乐继续播放 | 正常 | 正常 |
 
-重新连上 Wi-Fi 后，按键马上恢复。手机热点和购买套餐后的效果还没有测。
+重新连上 Wi-Fi 后，按键马上恢复。这里的 Wi-Fi 就是一台 Pixel 手机的热点，所以手机热点可以代替套餐。以上都是在 P 挡测的，购买套餐后的效果还没有测。
 
 ## 语音输入
 
@@ -81,7 +81,13 @@ checkForConnectivityError(): Stopping playback because premium connectivity is r
 - 声音偏小，加了 18 dB 增益；
 - 48 kHz 的数据包太大，会被拆开发送，改成了更小的包。
 
-原因没有找到，不再继续。这两处改动保留在程序里，打电话的效果还没有测。方向盘上的语音键由 Tesla 自己处理，和 CarPlay 无关。
+原因没有找到，不再继续。这两处改动保留在程序里。方向盘上的语音键由 Tesla 自己处理，和 CarPlay 无关。
+
+## 打电话
+
+从车机拨打和从 CarPlay 拨打都试过，都能接通和对话。日志显示，这几通电话都由车机自己的蓝牙接走，没有用到 CarPlay 程序的麦克风。电话开始时音乐会暂停，挂断后车机会让音乐继续播放。
+
+所以这次测试不能说明 CarPlay 程序自己的通话效果。只有手机不连车机蓝牙时才会用到它，这种情况还没有测。
 
 ## 全屏会断开驱动电源
 
@@ -99,8 +105,9 @@ Requesting Drive Rail Power Off, App wants to Maximize while vehicle is parked
 
 ## 还没测过的
 
-- 购买高级车载娱乐服务后，或连接手机热点时的媒体按键
-- 打电话时对方听到的声音
+- 购买高级车载娱乐服务后的媒体按键
+- 行驶中手机热点是否会断开，以及 iPhone 热点
+- 手机不连车机蓝牙时，只用 CarPlay 通话
 - 车机重启后的完整恢复过程
 - 无线 CarPlay
 - 长时间导航、反复插拔、休眠唤醒后的稳定性
