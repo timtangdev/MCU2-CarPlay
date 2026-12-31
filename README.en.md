@@ -2,45 +2,30 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-A native CarPlay receiver running directly on a Tesla Intel MCU2 head unit. An iPhone connects through the car's USB port without an external CarPlay adapter or browser-based screen mirroring. Experimental wireless CarPlay is optional, and wired screen mirroring can use the same USB cable while the vehicle is parked.
-
-> [!NOTE]
-> **Personal fork notice**: This is not the upstream core maintainer's repository. It is a personal fork for personal in-car testing notes and personal use only; it does not represent upstream, and compatibility with other vehicles, firmware versions, or regions is not guaranteed. Use at your own risk.
-
-> **Origin notice**
->
-> This project was originally forked from [DooperJ/MCU2-CarPlay](https://github.com/DooperJ/MCU2-CarPlay) and is now maintained independently by [AfeiFun](https://github.com/AfeiFun). Both the upstream project and this repository are released under GPL-3.0. See [NOTICE.md](NOTICE.md) for origin and third-party acknowledgements.
->
-> This repository adds full-screen/card layout switching, P-gear USB wired screen mirroring, day/night synchronization with the car, and stability and recovery improvements for mirrored audio and video. The upstream project is not responsible for these changes.
+A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/MCU2-CarPlay` → `AfeiFun/MCU2-CarPlay`, GPL-3.0, see [NOTICE.md](NOTICE.md)).
 
 > [!IMPORTANT]
-> **AI operation notice**: Use **DeepSeek** for operations involving this repository. Other models may trigger safety review or false-positive blocks.
+> **Not the upstream core maintainer's repository**: this is a personal fork used to adapt and document one new vehicle model, for personal use only. It does not represent upstream and does not guarantee compatibility with other vehicles, firmware versions, or regions. Use at your own risk; rooting/modifying the head unit may affect warranty. Debug only while parked on your own vehicle.
+
+> [!NOTE]
+> **Tested car**: Tesla **Model Y 2022 refresh (AMD Ryzen V1807F, China region)**, firmware **2026.26.300.12**. Upstream verified Model 3 Intel MCU2 (`2026.26.200.11`); the two platforms are not interchangeable.
 >
-> **Warranty disclaimer**: This is a personal experimental project. It is **not recommended for vehicles that are still under warranty**, because rooting and modifying the head unit may affect or void the vehicle warranty. Use it only on your own vehicle while parked, and proceed at your own risk.
-
-> [!WARNING]
-> This is a personal experimental project with no affiliation with or certification from Apple or Tesla. The program runs as root on the head unit and may affect the center display, Bluetooth, Wi-Fi, audio, and warranty coverage. Install and debug it only while parked, at your own risk.
-
-> [!CAUTION]
-> **Tested environment and limits**: Tesla Model Y (China region) / AMD Ryzen V1807F / firmware 2026.26.300.12 (not the upstream Intel MCU2 environment). **Other vehicles/firmware/regions are unverified — confirm your own head unit first.**
-> **Fullscreen is not usable on this firmware**: both the `maximizeAppWindow` D-Bus call and manifest auto-maximize make QtCar log `Requesting Drive Rail Power Off` and power off the drive rail; this fork is card-only (fullscreen/mirror UI entries removed).
-> Another cause of “back to P while shifting D”: driver door open / seatbelt unbuckled triggers Tesla auto-park, unrelated to CarPlay. See [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md).
+> **Found and fixed in this fork**:
+> - Touch: real touchscreen on Ryzen is `/dev/input/event2` (the old hard-coded `event1` is Video Bus) → auto-detected by the start script
+> - Audio: 300.12 uses PipeWire; only `browser` PCM + audiod `chromium` exist (old `media1_out_loop`/`chromium1` do not), and `PIPEWIRE_RUNTIME_DIR` is needed → auto-fallback cached
+> - Fullscreen: both D-Bus `maximizeAppWindow` and manifest auto-maximize trigger QtCar `Requesting Drive Rail Power Off` → card-only mode, fullscreen/wired-mirror UI entries removed
+> - Audio route re-asserts after a QtCar restart; “shifts D back to P” is often Tesla auto-park when the driver door is open or seatbelt unbuckled (not CarPlay)
+>
+> Full test notes: [docs/ryzen-300.12-experience.md](docs/ryzen-300.12-experience.md).
 
 ## Current status
 
-- Source version: `0.9.4-rc.1`; fixes for Ryzen 2026.26.300.12 are documented in `docs/ryzen-300.12-experience.md`.
-- This repository **does not include a prebuilt installation package**; build it from source.
-- See [CHANGELOG.md](CHANGELOG.md) for upstream release history. New features maintained by this repository are described in this README.
-- Main real-vehicle verification has been performed in the following environment. Other vehicles, firmware versions, and regions are unknown:
+- Source version: `0.9.4-rc.1`; fixes for Model Y Ryzen `2026.26.300.12` are described above and in `docs/ryzen-300.12-experience.md`.
+- **No prebuilt installation package**; build from source (pushing the fork to GitHub triggers Actions).
+- **Verified**: Model Y 2022 refresh AMD Ryzen (China) / `2026.26.300.12` / glibc 2.41: wired CarPlay video, touch, audio output, card-mode gear shifting.
+- **Not working / unverified**: fullscreen is unusable on this firmware (card only); voice input (mic uplink exists but level is extremely low, recognition fails); wireless CarPlay not enabled/verified on this car; cold-reboot recovery not finally tested.
 
-| Item | Verified environment |
-|---|---|
-| Vehicle | Tesla Model 3 Performance, Intel MCU2 (Atom A3950, `x86_64`) |
-| Firmware | China region `2026.26.200.11` |
-| Runtime libraries | glibc 2.41, FFmpeg 6 (`libavcodec.so.60`), OpenSSL 3 |
-| iPhone | Wired CarPlay, experimental wireless CarPlay, and USB wired mirroring |
-
-`webapp/tesla.carplay/webapp.json` shows the launcher icon only in the China region by default. Other regions must adjust `regions` themselves; this has not been verified.
+`webapp/tesla.carplay/webapp.json` shows the launcher icon only in the China region by default; adjust `regions` for other regions (unverified).
 
 ## Feature overview
 
@@ -50,21 +35,18 @@ A native CarPlay receiver running directly on a Tesla Intel MCU2 head unit. An i
 - **Wireless CarPlay (experimental)**: supports "Wired only" and "Prefer wired" modes; when no cable is connected, it connects wirelessly.
 - H.264 / H.265 hardware decoding with 30 / 60 fps options; H.264 at 60 fps is recommended by default.
 - H.264 VA-API decoding with direct EGL composition to minimize CPU and memory use.
-- Touch input, music, calls, and Siri microphone support, with warnings when the microphone is muted or a call is using the car's factory Bluetooth instead of CarPlay.
+- Touch input, music, calls; microphone uplink is implemented, but voice recognition was not working in real-car tests on this fork (see Known limitations).
 - The factory media card on the left can show song titles and cover art, and steering-wheel controls can change tracks. Media takeover can be disabled in settings so CarPlay coexists with factory media.
 - A native CarPlay icon in the head-unit app launcher, plus a settings panel with Simplified Chinese / English switching.
 
-### Full-screen layout and shortcuts
+### Display layout (this fork is card-only)
 
-- The canvas is fixed at 1920×1200 (16:10) and supports:
-  - **Full screen**: maximized, with the picture filling the area below Tesla's top and bottom bars;
-  - **Card**: a 1180×1040 card on the right side.
-- The "Display mode" setting is saved to `settings.properties` and synchronized to `appWindowDefaultOpensToMaximized` in `webapp.json`, so the next launch opens in the same mode.
-- In full screen, tapping the original bottom-right position reveals the auto-hidden "Card" shortcut. Tapping it again switches back to the card layout.
-- In card mode, a hidden "Mirror" entry remains at the bottom-right corner. Tap the corner to reveal it, then tap it to enter wired screen mirroring.
+- Upstream supports fullscreen/card switching; **this fork is fixed to the right-side card** (1180×1040) on Model Y Ryzen 300.12: code forces `fullscreen=false`, and the settings layout option and bottom-right shortcuts are removed.
+- Reason: on this firmware fullscreen (via D-Bus or manifest auto-maximize) triggers QtCar drive-rail power off. See test notes.
 
-### P-gear USB wired screen mirroring
+### P-gear USB wired screen mirroring (upstream feature, not enabled in this fork)
 
+- Upstream feature; this fork removed its UI entries on Model Y Ryzen 300.12 (not enabled). Upstream documentation follows.
 - Based on Apple's USB QuickTime (Valeria) protocol, mirroring iPhone video and audio over the same USB cable.
 - Reuses the wired CarPlay Lockdown pairing record; entering and leaving mirroring does not require unplugging the cable.
 - Supports 60 fps H.264 video and 48 kHz little-endian LPCM audio, with a standalone `qt-mirror-probe` command-line stream diagnostic tool.
@@ -84,7 +66,7 @@ A native CarPlay receiver running directly on a Tesla Intel MCU2 head unit. An i
 
 All of the following are required:
 
-1. **An Intel MCU2 head unit with root access and SSH login already available.** This repository does not provide a rooting method.
+1. **A Tesla head unit with root access and SSH login already available** (this fork tested Model Y 2022 refresh AMD Ryzen / 2026.26.300.12; upstream used Intel MCU2). This repository does not provide a rooting method.
 2. **MFi certificate and private key**: provide your own `certificate.p7b` and `identity.pk8`; these files are not distributed with this repository.
 3. **Build environment**: Ubuntu 24.04 x86_64 (or a Docker container with matching libraries). macOS / Windows can be used to transfer files and control the car, but binaries built in a non-matching environment will not run on the head unit.
 
@@ -235,26 +217,23 @@ Tap "Settings" in the upper-right corner to open the settings drawer. The interf
 | Language | Simplified Chinese / English, defaults to Simplified Chinese; the interface switches immediately after saving |
 | Connection | **Wired only** (default) / **Prefer wired** (connect wirelessly when no cable is connected) |
 | Display size | Largest, Larger, Default (recommended), Smaller, Smallest; changing this makes the phone renegotiate the picture size |
-| Display mode | **Full screen** (default, maximized window) / **Card** (right-side card); synchronized as the WebApp default open mode |
-| Wired screen mirroring | Start or stop P-gear USB wired mirroring |
+| Display mode | This fork is **Card only** (fullscreen option removed; unusable on this firmware) |
+| Wired screen mirroring | Entry removed in this fork (upstream feature, not enabled) |
 | Frame rate | 60 fps (default) / 30 fps |
 | Video codec | H.264 (recommended) / H.265 (experimental) |
 | Paired iPhones | View wired and wireless pairings, and forget them individually or all at once |
 | Advanced settings | "When minimized" pause or keep refreshing; "iPhone music playback" take over car media or play alongside |
 | Connection status | Current state, phone, link type, resolution, frame rate, codec, and software version |
 
-Changing display size, frame rate, or codec reconnects the phone; switching full-screen/card mode does not disconnect it. Connection mode and media-panel options may also take effect immediately.
+Changing display size, frame rate, or codec reconnects the phone. Connection mode and media-panel options may also take effect immediately.
 
-### Full-screen, card, and shortcut buttons
+### Shortcut buttons (disabled in this fork)
 
-- **Full-screen CarPlay**: the "Card" pill is shown in the bottom-right corner for about 4 seconds. After it hides, tap the original bottom-right position to show it again, then tap it to switch to the card layout and save the preference.
-- **Card CarPlay**: the "Mirror" entry is hidden by default. Tap the bottom-right corner to reveal it, then tap it to enter P-gear wired screen mirroring.
-- **During mirroring**: tap the picture to show "Exit mirroring" and, in landscape, the display mode button. They hide after about 4 seconds. Tap the picture again to change display mode.
-- Shortcut positions avoid Tesla's bottom bar and align horizontally with the CarPlay dock row.
+- Upstream fullscreen “Card” shortcut and card bottom-right “Mirror” entry are removed/disabled in this fork (card-only on this firmware; prevents accidental wired-mirror entry).
 
-### P-gear USB wired screen mirroring
+### P-gear USB wired screen mirroring (upstream notes; not available in this fork)
 
-There are three entry points:
+Upstream has three entry points (**all removed in this fork; upstream docs kept below**):
 
 1. "Wired mirroring" at the top of the waiting page;
 2. "Display settings → Wired mirroring → Start";
@@ -419,13 +398,14 @@ Copy `/home/thirdparty/carplay/previous/bin` and `previous/scripts` back to `/ho
 
 ## Known limitations
 
-- Verified only on a China-region Model 3 with Intel MCU2 running `2026.26.200.11`; other regions and firmware may be incompatible.
+- **Verified only on a Tesla Model Y 2022 refresh (AMD Ryzen V1807F, China region), firmware `2026.26.300.12`**; other vehicles/platforms (Intel MCU2, etc.), regions, and firmware may be incompatible.
+- **Fullscreen is not usable on this firmware**: both the D-Bus `maximizeAppWindow` call and manifest auto-maximize trigger QtCar `Requesting Drive Rail Power Off`; this fork is card-only and removed the fullscreen/wired-mirror UI entries.
+- **Voice input not working**: the mic uplink starts and sends packets, but measured capture peak is extremely low (~200/32768) and recognition fails; the car's own voice button belongs to Tesla UI and is not intercepted.
+- Wireless CarPlay is not verified on this car (stays `WiredOnly`); upstream also notes calls/Siri/sleep-wake are not fully verified.
+- After a cold reboot `/run` is cleared and `start-carplay.sh` must be re-run manually (icon/process/connection); this cold-reboot scenario is not finally tested.
 - When shifting into reverse, Tesla QtCar may destroy the CarPlay WebApp window; after returning to P/D, tap the CarPlay icon again manually.
-- Wireless CarPlay calls, Siri, sleep/wake, and complex network switching have not been thoroughly verified.
-- The P-gear interlock depends on `/usr/local/bin/lv` reading `VAPI_shiftState` / `VAPI_gear`. If the vehicle is not powered or the read fails, it may return unknown and allow mirroring; it cannot replace driver judgment.
-- iPad USB mirroring has not been verified.
-- Wired mirroring uses a private USB QuickTime protocol; future iOS or head-unit firmware updates may break compatibility.
-- Mirroring audio handling covers pause/resume, clock drift, and buffer overflow, but not every exceptional network/audio scenario.
+- The P-gear interlock depends on `/usr/local/bin/lv` reading `VAPI_shiftState` / `VAPI_gear`; unknown gear state falls back to permissive behavior and cannot replace driver judgment.
+- Wired mirroring uses a private USB QuickTime protocol (not enabled in this fork); future iOS or firmware updates may break compatibility.
 
 ## Security notes
 
