@@ -4,8 +4,17 @@
 
 上游 Tesla MCU2 原生 CarPlay 接收端的**个人 fork**（上游 `DooperJ/MCU2-CarPlay` → `AfeiFun/MCU2-CarPlay`，GPL-3.0，见 [NOTICE.md](NOTICE.md)）。
 
-> [!WARNING]
-> **这个仓库不再继续调试（2026-12-31）。** 我已改用 [allplay-tesla](https://github.com/XiaoMiku01/allplay-tesla)（[我的 fork](https://github.com/timtangdev/allplay-tesla)）：它更完善，在同一台车上用上了无线 CarPlay。这里的代码和实测记录保留，供参考或换回有线时使用。
+## 结论（2026-12-31）
+
+**这台车不适合用它，已停止维护。** 在我的 Model Y 2022 改款（AMD Ryzen，中国区，固件 2026.26.300.12）上，有线 CarPlay 能用，但这个项目最大的卖点——**无线 CarPlay——用不了，根本原因在蓝牙**。我已改用 [allplay-tesla](https://github.com/XiaoMiku01/allplay-tesla)（[我的 fork](https://github.com/timtangdev/allplay-tesla)），它在同一台车上用上了无线。本仓库不再维护、不再调试，代码和实测记录保留，供参考或换回有线时使用。
+
+### 为什么不适合这台车（重点：蓝牙）
+
+1. **无线握手依赖博通 BSA 蓝牙栈，这台车没用它。** 无线 CarPlay 要先用蓝牙把热点的名称和密码发给手机，手机才会连上来投屏。这个项目是为 Intel MCU2 写的，直接按博通 `bsa_server` 的私有协议（本地 socket `/var/run/bsa_server/`）去完成这个握手。而这台 Ryzen 车机的前排蓝牙是**高通 QCA 射频**，由 `btd` + BlueZ（`bluetoothd`）驱动；`bsa_server` 虽然装在系统里，却一直是关闭的、socket 是空的。于是无线代码没有可连接的对象，直接失败。有线 CarPlay 走 USB，不经过这套蓝牙握手，所以能用。
+
+2. **连声音也得绕开 CarPlay、改走车机蓝牙。** 这台车如果让声音走 CarPlay，iPhone 会把电话也交给 CarPlay，而车机通话时不放 CarPlay 的声音，结果打电话双方都听不到。只能把音乐和电话都改走车机自带的蓝牙：手机要同时插线又连蓝牙、车机音源选蓝牙，语音输入也有小毛病（高德常回“不支持此功能”）。能用，但始终是绕过去的方案。
+
+一句话：这个项目的蓝牙是按 Intel 车机设计的，和这台 Ryzen 车的高通蓝牙栈不对口。allplay-tesla 反过来——让前排临时切到车机自带的 BlueZ 再握手，所以在这台车上能把无线跑通。
 
 > [!IMPORTANT]
 > **不是上游核心开发者仓库**：本项目只是个人 fork，用于适配并记录一台新车型的实测结果，仅供个人自用；不代表上游，不保证适配其他车型/固件/地区，使用风险自负。root/刷机可能影响保修；请仅在驻车、自有车辆上调试。
@@ -30,7 +39,7 @@
 - **声音走车机蓝牙**：手机要同时插线并连着车机蓝牙，车机音源选蓝牙。用 `CARPLAY_AUDIO=1` 启动可以改回声音走 CarPlay，但那样打电话听不到。
 - **语音输入**：走车机蓝牙，ChatGPT 语音对话正常；高德能听到，但常回答“不支持此功能”。
 - **倒车后自动恢复**：挂 R 时车机会关掉 CarPlay，回到 D 挡后自动打开；可以在“高级设置”里关闭。
-- **不能用**：全屏；无线 CarPlay（程序依赖 Intel 车机的蓝牙服务，Ryzen 车机没有运行它）。
+- **不能用**：全屏；无线 CarPlay（依赖博通 `bsa_server` 蓝牙栈，这台 Ryzen 车的前排蓝牙是高通 QCA + BlueZ，`bsa_server` 没在运行，原因见上方“结论”）。
 - **不需要 Wi-Fi 或高级车载娱乐服务**：声音走蓝牙时，方向盘切歌和暂停不受限制。
 - **还没测**：高德播报、车机重启后的恢复。
 

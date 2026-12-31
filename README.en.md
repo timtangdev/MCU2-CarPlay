@@ -4,8 +4,17 @@
 
 A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/MCU2-CarPlay` → `AfeiFun/MCU2-CarPlay`, GPL-3.0, see [NOTICE.md](NOTICE.md)).
 
-> [!WARNING]
-> **No further work is planned here (2026-12-31).** I have switched to [allplay-tesla](https://github.com/XiaoMiku01/allplay-tesla) ([my fork](https://github.com/timtangdev/allplay-tesla)): it is more complete, and wireless CarPlay works with it on the same car. The code and test notes stay here for reference, or for going back to the wired setup.
+## Conclusion (2026-12-31)
+
+**Not a good fit for this car; no longer maintained.** On my Model Y 2022 refresh (AMD Ryzen, China region, firmware 2026.26.300.12), wired CarPlay works, but the project's main selling point — **wireless CarPlay — does not work, and the root cause is Bluetooth**. I switched to [allplay-tesla](https://github.com/XiaoMiku01/allplay-tesla) ([my fork](https://github.com/timtangdev/allplay-tesla)), which does wireless on the same car. This repo is no longer maintained or debugged; the code and test notes stay for reference, or for going back to the wired setup.
+
+### Why it does not fit this car (mainly Bluetooth)
+
+1. **The wireless handshake needs Broadcom's BSA Bluetooth stack, which this car does not use.** Wireless CarPlay first hands the phone the hotspot name and password over Bluetooth, and only then does the phone connect to project. This project is written for the Intel MCU2 and talks directly to Broadcom's `bsa_server` over its private protocol (the local socket at `/var/run/bsa_server/`) to do that handshake. This Ryzen head unit's front Bluetooth is a **Qualcomm QCA radio** driven by `btd` + BlueZ (`bluetoothd`); `bsa_server` is installed but kept shut down, with an empty socket. So the wireless code has nothing to connect to and fails. Wired CarPlay goes over USB and skips this Bluetooth handshake, so it works.
+
+2. **Even audio has to bypass CarPlay and go over the car's Bluetooth.** On this car, routing sound through CarPlay makes the iPhone hand calls to CarPlay as well, while the head unit does not play CarPlay's audio during a call — so both sides hear nothing. Music and calls must go over the car's own Bluetooth instead: the phone stays on the cable and connected to Bluetooth, the media source is set to Bluetooth, and voice input has quirks (Amap often says the function is unsupported). It works, but it is always a workaround.
+
+In short, this project's Bluetooth is built for Intel head units and does not match this Ryzen car's Qualcomm stack. allplay-tesla does the opposite — it temporarily switches the front radio to the car's own BlueZ before the handshake, so wireless works on this car.
 
 > [!IMPORTANT]
 > **Not the upstream core maintainer's repository**: this is a personal fork used to adapt and document one new vehicle model, for personal use only. It does not represent upstream and does not guarantee compatibility with other vehicles, firmware versions, or regions. Use at your own risk; rooting/modifying the head unit may affect warranty. Debug only while parked on your own vehicle.
@@ -30,7 +39,7 @@ A **personal fork** of a native Tesla MCU2 CarPlay receiver (upstream: `DooperJ/
 - **Sound goes over the car's Bluetooth**: keep the phone on the cable and connected to the car's Bluetooth, and choose Bluetooth as the car's media source. Starting with `CARPLAY_AUDIO=1` puts sound back on CarPlay, but calls are then silent.
 - **Voice input**: goes over the car's Bluetooth. ChatGPT voice conversations work; Amap hears you but often answers that the function is not supported.
 - **Comes back after reversing**: the car closes CarPlay in reverse; it opens again once back in Drive. Can be switched off under Advanced.
-- **Does not work**: fullscreen; wireless CarPlay (it relies on the Bluetooth service of Intel head units, which does not run on Ryzen).
+- **Does not work**: fullscreen; wireless CarPlay (it needs Broadcom's `bsa_server` Bluetooth stack; this Ryzen car's front Bluetooth is Qualcomm QCA + BlueZ and `bsa_server` is not running — see "Conclusion" above).
 - **No Wi-Fi or Premium Connectivity needed**: with sound over Bluetooth, the steering wheel changes tracks and pauses without restrictions.
 - **Not tested**: Amap voice guidance and recovery after a head-unit reboot.
 

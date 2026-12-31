@@ -6,7 +6,7 @@
 
 ## 结论
 
-- 本程序的无线功能在这台车上用不了：它只支持 Intel 车机的蓝牙服务 `bsa_server`，这台 Ryzen 车机用的是 `btd`。
+- 本程序的无线功能在这台车上用不了：它按博通 BSA 的私有协议直接连车机的 `bsa_server`（本地 socket `/var/run/bsa_server/`）来完成蓝牙握手，而这台 Ryzen 车的前排蓝牙是高通 QCA，由 `btd` + BlueZ 驱动，`bsa_server` 一直关闭、socket 是空的，无线代码没有可连接的对象。
 - 车机本身有条件支持无线。[PlaidBox](https://github.com/jiahao2333/PlaidBox-Apps) 的 `carplay.native` 专门为 Ryzen 车机写了一套做法。
 - 只有热点不够。手机要先通过蓝牙拿到热点的名称和密码，才会连上来投屏。
 
