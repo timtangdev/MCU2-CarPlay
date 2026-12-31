@@ -63,6 +63,7 @@ private:
 
     std::atomic<bool> stop_{false};
     std::atomic<bool> route_enabled_{false};
+    std::atomic<bool> use_chromium1_{true}; // false after the first miss: newer firmware only has `chromium`
     std::thread playback_thread_;
 
     std::mutex mic_mu_;

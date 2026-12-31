@@ -195,27 +195,25 @@ int main(int argc, char** argv) {
     // The waiting-page settings may be changed before the app window exists, so callers retry
     // through the renderer's visible callback once CarPlay is actually on screen.
     //
-    // 2026.26.300 QtCar treats an app-initiated maximize request while the drive rail is on
+    // 2026.26.300 QtCar treats an app-initiated maximize request while the vehicle is parked
     // ("App wants to Maximize while vehicle is parked") as a request to power the drive rail
-    // off, which drops the car back to P in a loop. So only ever ask for fullscreen while
-    // VAPI_driveRailOn is explicitly false; a false request (card) is always safe.
+    // off, which drops the car back to P in a loop. So never send a maximize request from
+    // the running app: fullscreen comes only from the webapp manifest's
+    // appWindowDefaultOpensToMaximized when QtCar opens the app window from the launcher.
+    // Collapsing back to the card (boolean:false) is safe and still allowed.
     auto apply_window_layout = [&](bool fullscreen) {
         std::lock_guard<std::mutex> lk(layout_mu);
         if (fullscreen) {
-            const int rail = vehicle_state.drive_rail_state();
-            if (rail != 0) {
-                LOGI(kTag, "display mode request: fullscreen=1 skipped (driveRailOn=%s)",
-                     rail > 0 ? "true" : "unknown");
-                return;
-            }
+            LOGI(kTag, "display mode: fullscreen is manifest-default only (skipping dbus maximize request)");
+            return;
         }
         const std::string cmd =
             std::string("timeout 3 /usr/bin/dbus-send --system --type=method_call --print-reply --reply-timeout=2000 "
                         "--dest=com.tesla.CenterDisplayDbus /CenterDisplayDbus "
-                        "com.tesla.CenterDisplayDbus.maximizeAppWindow string:CarPlay boolean:") +
-            (fullscreen ? "true" : "false") + " >/dev/null 2>&1";
+                        "com.tesla.CenterDisplayDbus.maximizeAppWindow string:CarPlay boolean:false") +
+            " >/dev/null 2>&1";
         const int rc = std::system(cmd.c_str());
-        LOGI(kTag, "display mode request: fullscreen=%d (dbus rc=%d)", fullscreen ? 1 : 0, rc);
+        LOGI(kTag, "display mode request: fullscreen=0 (dbus rc=%d)", rc);
     };
 
     // Keep the app manifest's default-open mode in sync with the saved layout, both in the
@@ -329,10 +327,13 @@ int main(int argc, char** argv) {
             if (media_panel) media_panel->set_enabled(s.media_panel);
             arbiter.set_wireless_enabled(s.connection == ConnectionMode::PreferWired);
             if (layout_changed) {
-                const bool allow_fullscreen = s.fullscreen && vehicle_state.drive_rail_state() == 0;
-                const bool currently_maximized =
-                    renderer && renderer->live_state().active_view_area == kViewAreaMaximized;
-                if (allow_fullscreen != currently_maximized) apply_window_layout(allow_fullscreen);
+                if (!s.fullscreen) {
+                    const bool currently_maximized =
+                        renderer && renderer->live_state().active_view_area == kViewAreaMaximized;
+                    if (currently_maximized) apply_window_layout(false);
+                } else {
+                    LOGI(kTag, "fullscreen preference saved to webapp manifest; reopen the CarPlay app to apply");
+                }
                 sync_webapp_layout_default(s.fullscreen);
             }
             LOGI(kTag, "settings saved: wireless=%d size=%d fps=%d hevc=%d fullscreen=%d bg_render=%d media_panel=%d (reconnect=%d layout_changed=%d)",
@@ -557,20 +558,20 @@ int main(int argc, char** argv) {
             [&](int area_idx) { hub.send_view_area(area_idx); },
             [&](bool visible) {
                 if (visible) {
-                    bool fullscreen = false;
+                    bool want_card = false;
                     if (mirror_active.load(std::memory_order_acquire)) {
-                        fullscreen = true;
+                        want_card = false; // mirror mode keeps its own window layout
                     } else {
                         std::lock_guard<std::mutex> lk(settings_mu);
-                        fullscreen = settings.fullscreen;
+                        want_card = !settings.fullscreen;
                     }
-                    // Never ask QtCar to maximize while the drive rail is on: 2026.26.300
-                    // treats that as "App wants to Maximize while vehicle is parked" and
-                    // powers the drive rail off (drops back to P in a loop).
-                    if (fullscreen && vehicle_state.drive_rail_state() != 0) fullscreen = false;
                     const bool currently_maximized =
                         renderer->live_state().active_view_area == kViewAreaMaximized;
-                    if (fullscreen != currently_maximized) apply_window_layout(fullscreen);
+                    // Only ever collapse to the card. Never ask QtCar to maximize from the
+                    // running app: 2026.26.300 treats that as "App wants to Maximize while
+                    // vehicle is parked" and powers the drive rail off. Fullscreen comes only
+                    // from the manifest default when the app is opened from the launcher.
+                    if (want_card && currently_maximized) apply_window_layout(false);
                 }
                 if (visible && session_link.load() != LinkKind::None) hub.send_force_keyframe();
                 if (visible && !mirror_active.load(std::memory_order_acquire)) wireless->call_now();
@@ -798,15 +799,6 @@ int main(int argc, char** argv) {
         vcbs.on_night_changed = [&](bool night) {
             LOGI(kTag, "syncing CarPlay nightMode=%d", night ? 1 : 0);
             hub.send_night_mode(night);
-        };
-        vcbs.on_drive_rail_changed = [&](bool on) {
-            if (!on) return;
-            const bool currently_maximized =
-                renderer && renderer->live_state().active_view_area == kViewAreaMaximized;
-            if (currently_maximized) {
-                LOGI(kTag, "drive rail on while maximized; returning to card");
-                apply_window_layout(false);
-            }
         };
         vehicle_state.set_callbacks(std::move(vcbs));
         vehicle_state.start();

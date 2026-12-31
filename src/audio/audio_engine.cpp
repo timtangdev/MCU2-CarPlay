@@ -95,16 +95,23 @@ void AudioEngine::set_tesla_audio_route(bool enable) {
 
     if (mode_ == AudioMode::Media1) {
         if (enable) {
-            LOGI(kTag, "enabling AudiodService chromium1/chromium cabin");
-            if (!run_audiod_stream("audio-manager", "enable chromium1 cabin")) {
+            if (use_chromium1_.load(std::memory_order_relaxed)) {
+                LOGI(kTag, "enabling AudiodService chromium1 cabin");
+                if (run_audiod_stream("audio-manager", "enable chromium1 cabin")) return;
                 // Newer firmware (2026.26.300.x) exposes the stream as `chromium` (PCM `browser`).
-                run_audiod_stream("audio-manager", "enable chromium cabin");
+                // Remember the miss so later start/stop cycles do not retry the invalid name.
+                use_chromium1_.store(false, std::memory_order_relaxed);
             }
+            LOGI(kTag, "enabling AudiodService chromium cabin");
+            run_audiod_stream("audio-manager", "enable chromium cabin");
         } else {
-            LOGI(kTag, "disabling AudiodService chromium1/chromium");
-            if (!run_audiod_stream("audio-manager", "disable chromium1")) {
-                run_audiod_stream("audio-manager", "disable chromium");
+            if (use_chromium1_.load(std::memory_order_relaxed)) {
+                LOGI(kTag, "disabling AudiodService chromium1");
+                if (run_audiod_stream("audio-manager", "disable chromium1")) return;
+                use_chromium1_.store(false, std::memory_order_relaxed);
             }
+            LOGI(kTag, "disabling AudiodService chromium");
+            run_audiod_stream("audio-manager", "disable chromium");
         }
     } else {
         if (enable) {
